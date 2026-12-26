@@ -1,0 +1,71 @@
+ZeroFG Android
+==============
+
+WHAT THIS PROJECT IS (please read)
+- An UNOFFICIAL Android app built on top of the ZeroFG engine.
+- It is NOT the official ZeroFG project and is not affiliated with, sponsored by,
+  or endorsed by ZeroFGLabs or the ZeroFG contributors.
+- It is not affiliated with or endorsed by Google, AMD, Qualcomm, Arm, Xiaomi, vivo,
+  or the Shizuku, libadrenotools, Mesa (Turnip / PanVK) projects.
+- The frame generation engine was written by the ZeroFG authors, not by this project.
+- Bugs in this app should be reported to this project, not to the upstream authors.
+
+BAHASA INDONESIA
+- Aplikasi ini TIDAK RESMI: dibangun di atas engine ZeroFG, tetapi bukan proyek
+  resmi ZeroFG dan tidak didukung atau disahkan oleh pembuatnya maupun Google/AMD.
+- Engine frame generation dibuat oleh penulis ZeroFG, bukan oleh proyek ini.
+- Laporkan bug aplikasi ini ke proyek ini, bukan ke pembuat aslinya.
+
+AUTHORSHIP
+App code by N1355, made in collaboration with AI (Claude by Anthropic).
+License for that code: MIT, see LICENSE. The MIT license covers ONLY the app code,
+not the third-party components below, which keep their own licenses.
+
+THIRD-PARTY COMPONENTS
+
+1. ZeroFG (frame generation engine)
+   https://github.com/ZeroFGLabs/ZeroFG
+   Copyright 2026 hy300leosquizz and the ZeroFG contributors
+   Version: v1.3.0 (commit 1e4b887). Upstream offers Apache-2.0 or GPL-2.0-or-later;
+   this project uses it under Apache-2.0 (see LICENSE-ZeroFG-Apache-2.0).
+   Modified: patched at build time by app/src/main/cpp/patch_engine.cmake.
+   The Android app, capture, frame pacing and UI are separate from upstream.
+
+2. AMD FidelityFX Super Resolution 1.0 (EASU and RCAS), MIT
+   https://github.com/GPUOpen-Effects/FidelityFX-FSR
+   Copyright (c) 2021 Advanced Micro Devices, Inc.
+   Headers used unmodified; app/src/main/cpp/fsr.comp and fsr.h are this project's wrapper.
+   Full license text: app/src/main/assets/licenses.txt
+
+3. libadrenotools and liblinkernsbypass, BSD 2-Clause
+   https://github.com/bylaws/libadrenotools
+   Copyright (c) 2021 Billy Laws. See LICENSE-libadrenotools.
+
+4. Shizuku API (MIT): https://github.com/RikkaApps/Shizuku-API
+   The Shizuku app itself is not included.
+
+5. AndroidX, Jetpack Compose, Material Icons and Kotlin libraries, Apache-2.0.
+
+6. Logo lettering: Plus Jakarta Sans, SIL Open Font License 1.1.
+
+7. Android robot (Bugdroid)
+   The robot in the driver-switch animation is modified (colour gradient and animation)
+   from work created and shared by Google and used according to terms described in the
+   Creative Commons 3.0 Attribution License:
+   https://creativecommons.org/licenses/by/3.0/
+   The Android head icon comes from Material Icons "android" (Apache-2.0).
+
+TRADEMARKS
+Android is a trademark of Google LLC. AMD and FidelityFX are trademarks of Advanced
+Micro Devices, Inc. All other names belong to their owners and are used only to
+describe compatibility. No trademark rights are granted by this project.
+The name "ZeroFG" refers to the upstream engine; its use here does not imply endorsement.
+
+CUSTOM GPU DRIVERS
+No Vulkan drivers (Turnip, PanVK or others) are bundled. Drivers you import are
+third-party software under their own licenses and are used at your own risk.
+
+NO WARRANTY
+The software is provided "as is". Screen capture and custom drivers can cause crashes,
+heat or battery drain. Some games may forbid overlays or screen tools: check the
+game's rules before using it.

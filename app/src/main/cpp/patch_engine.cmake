@@ -1,0 +1,17 @@
+# Local changes to ZeroFG v1.3.0 (Apache-2.0): upstream files are modified by this script at build time.
+# Allows motion flow to be computed at quarter resolution.
+# Usage: patch_zerofg(<zerofg source folder>)
+function(patch_zerofg dir)
+    set(file "${dir}/src/df/df_context.cc")
+    file(READ "${file}" text)
+    if(text MATCHES "ZFG_TURBO")
+        return()
+    endif()
+    set(old "finest_ = 1;\n      while (finest_ < 3")
+    string(FIND "${text}" "${old}" at)
+    if(at EQUAL -1)
+        message(FATAL_ERROR "Patch turbo ZeroFG tidak cocok dengan sumber engine.")
+    endif()
+    string(REPLACE "${old}" "finest_ = std::getenv(\"ZFG_TURBO\") ? 2 : 1;\n      while (finest_ < 3" text "${text}")
+    file(WRITE "${file}" "// Modified for ZeroFG Android (turbo flow level).\n#include <cstdlib>\n${text}")
+endfunction()
