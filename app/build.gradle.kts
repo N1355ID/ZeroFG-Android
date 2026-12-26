@@ -12,8 +12,8 @@ android {
         applicationId = "com.zerofg.android"
         minSdk = 29
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0-beta"
+        versionCode = 2
+        versionName = "0.1.1-beta"
 
         ndk {
             abiFilters += listOf("arm64-v8a")
