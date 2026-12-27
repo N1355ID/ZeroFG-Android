@@ -179,13 +179,15 @@ class OverlayPanel(
                                             onValueChangeFinished = { update(config.copy(scale = scale)) },
                                             valueRange = 0.25f..1f, steps = 14
                                         )
-                                        Choice(listOf(true to tr("Light", "Ringan"), false to tr("Quality", "Kualitas")), config.light) {
+                                        Choice(listOf(false to "Zero", true to "ReallyZero"), config.light) {
                                             update(config.copy(light = it))
                                         }
+                                        Text(if (config.light) tr("Light model", "Model ringan") else tr("Heavy model", "Model berat"),
+                                            style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
                                         PanelSwitch(tr("FSR 1 upscaling", "Upscaler FSR 1"), config.fsr) { update(config.copy(fsr = it)) }
                                         PanelSwitch(tr("Turbo motion", "Turbo gerak"), config.turbo) { update(config.copy(turbo = it)) }
                                         androidx.compose.material3.TextButton(onClick = { update(config.copy(light = false, turbo = false)) }) {
-                                            Text(tr("Anti-artifact (quality mode)", "Anti artefak (mode kualitas)"))
+                                            Text(tr("Anti-artifact (Zero mode)", "Anti artefak (mode Zero)"))
                                         }
                                     }
                                     2 -> {

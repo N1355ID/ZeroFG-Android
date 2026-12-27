@@ -34,6 +34,17 @@ object Profiles {
         edit.apply()
     }
 
+    /** Puts one app's profile back to the default settings. */
+    fun reset(c: Context, game: String) {
+        val json = JSONObject()
+            .put("fps", 30).put("scale", 0.35).put("light", true).put("force", false).put("show_stats", true)
+            .put("multiplier", 2).put("turbo", true).put("fsr", false).put("low_latency", true)
+            .put("ultra_latency", false).put("graph_real", true).put("panel_graph", true)
+            .put("graph_detached", false).put("panel_compact", false).put("dyn_res", false)
+            .put("dyn_min", 0.3).put("dyn_max", 0.7).put("adaptive", false).put("adaptive_target", 0)
+        Config.prefs(c).edit().putString(PREFIX + game, json.toString()).apply()
+    }
+
     fun list(c: Context) = Config.prefs(c).all.keys.filter { it.startsWith(PREFIX) }.map { it.removePrefix(PREFIX) }.sorted()
     fun delete(c: Context, game: String) = Config.prefs(c).edit().remove(PREFIX + game).apply()
 }

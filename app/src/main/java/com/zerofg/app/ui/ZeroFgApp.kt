@@ -89,7 +89,7 @@ fun ZeroFgApp(onImmersiveChanged: (Boolean) -> Unit) {
         ) { padding ->
             Box(Modifier.padding(padding)) {
                 when (page) {
-                    Page.HOME -> HomePage(config, report, ::update)
+                    Page.HOME -> HomePage(config, report, ::update) { page = Page.SETTINGS }
                     Page.SETTINGS -> SettingsPage(
                         config, ::update,
                         themeMode, { themeMode = it; prefs.edit().putString("theme_mode", it).apply() },

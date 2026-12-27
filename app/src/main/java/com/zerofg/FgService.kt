@@ -39,6 +39,9 @@ class FgService : Service() {
     private var owm: WindowManager? = null
     private var screenView: View? = null
     private var panel: OverlayPanel? = null
+    private var gameVisible = true
+    private var shadeOpen = false
+    private val hidden = mutableMapOf<View, Int>()
     private lateinit var config: Config
     @Volatile private var capture: ICapture? = null
     private var targetUid = 0
@@ -75,11 +78,36 @@ class FgService : Service() {
         running = true
         // Without Accessibility the foreground app is unknown, so output is always shown.
         if (TouchService.instance != null) {
-            screenView?.alpha = 0f
+            gameVisible = false
+            refreshOutput()
             TouchService.onPackage = { pkg ->
-                if (pkg != packageName && pkg != "com.android.systemui") screenView?.alpha = if (pkg == config.game) 1f else 0f
+                // System UI (also vendor control centers) is not an app switch.
+                if (pkg != packageName && !pkg.contains("systemui")) { gameVisible = pkg == config.game; refreshOutput() }
             }
         }
+        watchShade()
+    }
+
+    private fun refreshOutput() { screenView?.alpha = if (gameVisible && !shadeOpen) 1f else 0f }
+
+    /** Step aside while notifications or the control center are on screen. */
+    private fun watchShade() {
+        if (!Config.prefs(this).getBoolean("hide_on_shade", true)) return
+        TouchService.onShade = { showing ->
+            shadeOpen = showing
+            refreshOutput()
+            // GONE, not just transparent, so the panel does not take touches meant for the shade.
+            if (showing) {
+                for (view in views) if (view !== screenView) {
+                    hidden[view] = view.visibility
+                    view.visibility = View.GONE
+                }
+            } else {
+                for ((view, visibility) in hidden) view.visibility = visibility
+                hidden.clear()
+            }
+        }
+        TouchService.instance?.checkShade()
     }
 
     private fun startProjection(i: Intent, n: Notification) {
@@ -92,13 +120,15 @@ class FgService : Service() {
             override fun onStop() { stopSelf() }
             // Hide output when the game is not on screen, so other apps are not covered.
             override fun onCapturedContentVisibilityChanged(isVisible: Boolean) {
-                screenView?.alpha = if (isVisible) 1f else 0f
+                gameVisible = isVisible
+                refreshOutput()
             }
             override fun onCapturedContentResize(width: Int, height: Int) { resize(width, height) }
         }, main)
         Driver.apply(this)
         overlay(config.fullscreen)
         running = true
+        watchShade()
     }
 
     private fun screen(): Pair<Int, Int> = if (Build.VERSION.SDK_INT >= 30)
@@ -258,6 +288,8 @@ class FgService : Service() {
         running = false
         display?.release(); engine?.release(); projection?.stop()
         TouchService.onPackage = null
+        TouchService.onShade = null
+        TouchService.instance?.checkShade() // forget the last state
         if (targetUid > 0) runCatching { Shizuku.unbindUserService(captureArgs(), connection, true) }
         panel?.dispose(); panel = null
         views.forEach { runCatching { owm?.removeView(it) } }; views.clear()

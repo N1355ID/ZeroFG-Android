@@ -36,7 +36,12 @@ fun SettingsPage(
     dynamic: Boolean, onDynamic: (Boolean) -> Unit,
     immersive: Boolean, onImmersive: (Boolean) -> Unit
 ) {
+    val context = LocalContext.current
     PageList {
+        if (config.game.isNotEmpty()) item {
+            Text(tr("These settings are saved for ", "Pengaturan ini tersimpan untuk ") + remember(config.game) { appName(context, config.game) },
+                color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmall)
+        }
         if (FgService.running) item {
             Text(tr("Stop, then Start again to apply performance settings (or change them in the overlay panel).",
                 "Stop lalu Mulai lagi agar pengaturan performa berlaku (atau ubah lewat panel overlay)."),
@@ -84,13 +89,16 @@ fun SettingsPage(
             }
         }
         item {
-            SectionCard("Engine", tr("Quality is much heavier; not recommended for 1-2 core GPUs.", "Kualitas jauh lebih berat, tidak disarankan untuk GPU 1-2 inti.")) {
-                Choice(listOf(true to tr("Light", "Ringan"), false to tr("Quality", "Kualitas")), config.light) { update(config.copy(light = it)) }
-                SwitchRow(tr("Turbo motion", "Turbo gerak"), tr("Motion search at quarter resolution (light engine). Faster, slightly more halo.",
-                    "Cari gerakan di seperempat resolusi (engine ringan). Lebih cepat, halo sedikit lebih banyak."), config.turbo) {
+            SectionCard("Mode") {
+                Choice(listOf(false to "Zero", true to "ReallyZero"), config.light) { update(config.copy(light = it)) }
+                Text(if (config.light) tr("Light model. Suits most phones.", "Model ringan. Cocok untuk kebanyakan HP.")
+                    else tr("Heavy model. Better picture, 3-5x more GPU work.", "Model berat. Gambar lebih bagus, beban GPU 3-5x."),
+                    style = MaterialTheme.typography.bodySmall)
+                SwitchRow(tr("Turbo motion", "Turbo gerak"), tr("Motion search at quarter resolution (ReallyZero). Faster, slightly more halo.",
+                    "Cari gerakan di seperempat resolusi (ReallyZero). Lebih cepat, halo sedikit lebih banyak."), config.turbo) {
                     update(config.copy(turbo = it))
                 }
-                OutlinedButton({ update(config.copy(light = false, turbo = false)) }) { Text(tr("Anti-artifact (quality mode)", "Anti artefak (mode kualitas)")) }
+                OutlinedButton({ update(config.copy(light = false, turbo = false)) }) { Text(tr("Anti-artifact (Zero mode)", "Anti artefak (mode Zero)")) }
             }
         }
         item {
@@ -117,10 +125,11 @@ fun SettingsPage(
                 SwitchRow(tr("Overlay statistics", "Statistik di overlay"), tr("FPS, processing time, and temperature.", "FPS, waktu proses, dan suhu."), config.showStats) {
                     update(config.copy(showStats = it))
                 }
+                PrefSwitch(tr("Show notifications", "Tampilkan notifikasi"), tr("Hide the overlay while notifications or the control center are open. Applies on next start.",
+                    "Sembunyikan overlay saat notifikasi atau control center terbuka. Berlaku saat Mulai berikutnya."), "hide_on_shade", true)
                 OpacitySlider()
             }
         }
-        item { ProfileCard(config, update) }
         item { Text(tr("App", "Aplikasi"), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary) }
         item {
             SectionCard(tr("Theme", "Tema")) {
@@ -211,28 +220,6 @@ private fun OpacitySlider() {
     Text(tr("Panel opacity", "Kepekatan panel") + ": ${(opacity * 100).roundToInt()}%")
     Slider(opacity, { opacity = it }, valueRange = 0.4f..1f,
         onValueChangeFinished = { Config.prefs(context).edit().putFloat("panel_alpha", opacity).apply() })
-}
-
-@Composable
-private fun ProfileCard(config: Config, update: (Config) -> Unit) {
-    val context = LocalContext.current
-    var profiles by remember { mutableStateOf(com.zerofg.Profiles.list(context)) }
-    LaunchedEffect(config.game) { profiles = com.zerofg.Profiles.list(context) }
-    SectionCard(tr("Per-app profiles", "Profil per aplikasi"),
-        tr("Pick an app on Home; every change you make is saved for it.", "Pilih aplikasi di Beranda; setiap perubahan tersimpan untuk aplikasi itu.")) {
-        if (profiles.isEmpty()) Text(tr("No profiles yet.", "Belum ada profil."))
-        profiles.forEach { pkg ->
-            val name = remember(pkg) {
-                runCatching { context.packageManager.getApplicationLabel(context.packageManager.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg)
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                AppIcon(pkg)
-                Text(if (pkg == config.game) "$name ✓" else name, Modifier.weight(1f).padding(horizontal = 8.dp))
-                TextButton({ com.zerofg.Profiles.apply(context, pkg); update(Config.load(context).copy(game = pkg)) }) { Text(tr("Use", "Pakai")) }
-                TextButton({ com.zerofg.Profiles.delete(context, pkg); profiles = profiles - pkg }) { Text(tr("Delete", "Hapus")) }
-            }
-        }
-    }
 }
 
 @Composable

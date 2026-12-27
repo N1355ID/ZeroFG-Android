@@ -27,6 +27,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -38,12 +39,13 @@ import rikka.shizuku.Shizuku
 private fun toast(c: Context, s: String) = Toast.makeText(c, s, Toast.LENGTH_LONG).show()
 
 @Composable
-fun HomePage(config: Config, report: String, update: (Config) -> Unit) {
+fun HomePage(config: Config, report: String, update: (Config) -> Unit, onSettings: () -> Unit) {
     val context = LocalContext.current
     val apps = Apps.list
     LaunchedEffect(Unit) { Apps.load(context) }
     var starting by remember { mutableStateOf(false) }
     var picking by remember { mutableStateOf(false) }
+    var showProfiles by remember { mutableStateOf(false) }
     val issue = captureIssue(config.method, config.fullscreen, Build.VERSION.SDK_INT)
 
     fun launchGame() {
@@ -162,7 +164,16 @@ fun HomePage(config: Config, report: String, update: (Config) -> Unit) {
                 }
             }
         }
+        item {
+            SectionCard(tr("App profiles", "Profil aplikasi"), tr("Separate settings for each game.", "Pengaturan terpisah untuk tiap game.")) {
+                FilledTonalButton(onClick = { showProfiles = true }, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Filled.Tune, null); Spacer(Modifier.width(8.dp)); Text(tr("Open profiles", "Buka profil"))
+                }
+            }
+        }
     }
+
+    if (showProfiles) ProfilesPanel(config, update, { showProfiles = false; onSettings() }) { showProfiles = false }
 
     if (picking) {
         var query by remember { mutableStateOf("") }
