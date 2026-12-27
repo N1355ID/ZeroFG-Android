@@ -1,5 +1,9 @@
 package com.zerofg.app.ui
 
+import android.app.Activity
+import android.os.SystemClock
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -38,6 +42,10 @@ fun ZeroFgApp(onImmersiveChanged: (Boolean) -> Unit) {
     val context = LocalContext.current
     val prefs = remember { Config.prefs(context) }
     var page by rememberSaveable { mutableStateOf(Page.HOME) }
+    // Visited pages, for Back.
+    var history by rememberSaveable { mutableStateOf(listOf<String>()) }
+    var profilesOpen by rememberSaveable { mutableStateOf(false) }
+    var exitAt by remember { mutableLongStateOf(0L) }
     var config by remember { mutableStateOf(Config.load(context)) }
     var themeMode by remember { mutableStateOf(prefs.getString("theme_mode", "Sistem") ?: "Sistem") }
     var dynamic by remember { mutableStateOf(prefs.getBoolean("dynamic_colors", true)) }
@@ -70,6 +78,17 @@ fun ZeroFgApp(onImmersiveChanged: (Boolean) -> Unit) {
     }
     fun update(next: Config) { config = next; next.save(context) }
 
+    fun open(target: Page) {
+        if (target == page) return
+        history = history.filter { it != target.name && it != page.name } + page.name
+        page = target
+    }
+    fun back() {
+        val last = history.lastOrNull()
+        history = history.dropLast(1)
+        page = if (last == null) Page.HOME else Page.valueOf(last)
+    }
+
     ZeroFgTheme(themeMode, dynamic) {
         Box(Modifier.fillMaxSize()) {
         Scaffold(
@@ -79,7 +98,7 @@ fun ZeroFgApp(onImmersiveChanged: (Boolean) -> Unit) {
                     Page.entries.forEach {
                         NavigationBarItem(
                             selected = page == it,
-                            onClick = { page = it },
+                            onClick = { open(it) },
                             icon = { Icon(it.icon, null) },
                             label = { Text(tr(it.en, it.id)) }
                         )
@@ -89,7 +108,7 @@ fun ZeroFgApp(onImmersiveChanged: (Boolean) -> Unit) {
         ) { padding ->
             Box(Modifier.padding(padding)) {
                 when (page) {
-                    Page.HOME -> HomePage(config, report, ::update) { page = Page.SETTINGS }
+                    Page.HOME -> HomePage(config, report, ::update, profilesOpen, { profilesOpen = it })
                     Page.SETTINGS -> SettingsPage(
                         config, ::update,
                         themeMode, { themeMode = it; prefs.edit().putString("theme_mode", it).apply() },
@@ -110,6 +129,18 @@ fun ZeroFgApp(onImmersiveChanged: (Boolean) -> Unit) {
             DriverSwitchScreen(from, Driver.selected(context), result) { switchedFrom = null }
         }
         if (splash) SplashScreen(Driver.selected(context)) { splash = false }
+        // The last enabled handler wins: go back inside the app, then ask before leaving it.
+        BackHandler(enabled = page == Page.HOME && history.isEmpty()) {
+            val now = SystemClock.elapsedRealtime()
+            if (now - exitAt < 2000) (context as? Activity)?.finish()
+            else {
+                exitAt = now
+                Toast.makeText(context, tr("Press back again to exit", "Tekan kembali sekali lagi untuk keluar"), Toast.LENGTH_SHORT).show()
+            }
+        }
+        BackHandler(enabled = page != Page.HOME || history.isNotEmpty()) { back() }
+        // Nothing to go back to while a start-up animation covers the screen.
+        BackHandler(enabled = splash || switchedFrom != null) {}
         }
     }
 }

@@ -32,13 +32,15 @@ import kotlin.math.roundToInt
 @Composable
 fun SettingsPage(
     config: Config, update: (Config) -> Unit,
-    themeMode: String, onThemeMode: (String) -> Unit,
-    dynamic: Boolean, onDynamic: (Boolean) -> Unit,
-    immersive: Boolean, onImmersive: (Boolean) -> Unit
+    themeMode: String = "", onThemeMode: (String) -> Unit = {},
+    dynamic: Boolean = false, onDynamic: (Boolean) -> Unit = {},
+    immersive: Boolean = false, onImmersive: (Boolean) -> Unit = {},
+    /** Only the settings stored in an app profile, for the profile pop-up. */
+    profileOnly: Boolean = false
 ) {
     val context = LocalContext.current
     PageList {
-        if (config.game.isNotEmpty()) item {
+        if (!profileOnly && config.game.isNotEmpty()) item {
             Text(tr("These settings are saved for ", "Pengaturan ini tersimpan untuk ") + remember(config.game) { appName(context, config.game) },
                 color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmall)
         }
@@ -104,7 +106,7 @@ fun SettingsPage(
         item {
             SectionCard(tr("FSR 1 upscaler", "Upscaler FSR 1"), tr("Sharper upscaling to full screen with AMD FSR 1 (EASU + RCAS). Uses more GPU.",
                 "Upscale layar penuh lebih tajam dengan AMD FSR 1 (EASU + RCAS). Lebih berat untuk GPU.")) {
-                Switch(config.fsr, { update(config.copy(fsr = it)) })
+                SwitchRow(tr("Enabled", "Aktif"), tr("Scale with FSR 1.", "Upscale dengan FSR 1."), config.fsr) { update(config.copy(fsr = it)) }
             }
         }
         item { DynamicResCard() }
@@ -121,29 +123,33 @@ fun SettingsPage(
                 PrefSwitch(tr("Separate graph", "Grafik terpisah"), tr("Graph in its own movable window.", "Grafik di jendela sendiri yang bisa digeser."), "graph_detached", false)
                 PrefSwitch(tr("Real + FG", "Asli + FG"), tr("Off: only generated frames on screen and graph.", "Mati: layar dan grafik hanya frame framegen."), "graph_real", true)
                 PrefSwitch(tr("Compact statistics", "Statistik ringkas"), tr("One line of info.", "Info satu baris."), "panel_compact", false)
-                PrefSwitch(tr("Lock position", "Kunci posisi"), tr("Panel cannot be dragged.", "Panel tidak bisa digeser."), "panel_locked", false)
+                if (!profileOnly) PrefSwitch(tr("Lock position", "Kunci posisi"), tr("Panel cannot be dragged.", "Panel tidak bisa digeser."), "panel_locked", false)
                 SwitchRow(tr("Overlay statistics", "Statistik di overlay"), tr("FPS, processing time, and temperature.", "FPS, waktu proses, dan suhu."), config.showStats) {
                     update(config.copy(showStats = it))
                 }
-                PrefSwitch(tr("Show notifications", "Tampilkan notifikasi"), tr("Hide the overlay while notifications or the control center are open. Applies on next start.",
+                if (!profileOnly) PrefSwitch(tr("Show notifications", "Tampilkan notifikasi"), tr("Hide the overlay while notifications or the control center are open. Applies on next start.",
                     "Sembunyikan overlay saat notifikasi atau control center terbuka. Berlaku saat Mulai berikutnya."), "hide_on_shade", true)
-                OpacitySlider()
+                if (!profileOnly) PrefSwitch(tr("Keep status bar", "Bar atas tetap tampil"), tr("Fullscreen mode: do not cover the status bar while it is showing. Applies on next start.",
+                    "Mode layar penuh: bar atas tidak ditutupi saat sedang tampil. Berlaku saat Mulai berikutnya."), "keep_status_bar", true)
+                if (!profileOnly) OpacitySlider()
             }
         }
-        item { Text(tr("App", "Aplikasi"), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary) }
-        item {
-            SectionCard(tr("Theme", "Tema")) {
-                // The stored value stays the same; only the label is translated.
-                Choice(listOf("Sistem" to tr("System", "Sistem"), "Terang" to tr("Light", "Terang"), "Gelap" to tr("Dark", "Gelap")), themeMode, onThemeMode)
-                SwitchRow(tr("Dynamic colors", "Warna dinamis"), tr("Follow the wallpaper (Android 12+).", "Ikuti wallpaper (Android 12+)."), dynamic, onDynamic)
-                SwitchRow(tr("Immersive mode", "Mode imersif"), tr("Hide system bars inside the app.", "Sembunyikan bilah sistem di aplikasi."), immersive, onImmersive)
+        if (!profileOnly) {
+            item { Text(tr("App", "Aplikasi"), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary) }
+            item {
+                SectionCard(tr("Theme", "Tema")) {
+                    // The stored value stays the same; only the label is translated.
+                    Choice(listOf("Sistem" to tr("System", "Sistem"), "Terang" to tr("Light", "Terang"), "Gelap" to tr("Dark", "Gelap")), themeMode, onThemeMode)
+                    SwitchRow(tr("Dynamic colors", "Warna dinamis"), tr("Follow the wallpaper (Android 12+).", "Ikuti wallpaper (Android 12+)."), dynamic, onDynamic)
+                    SwitchRow(tr("Immersive mode", "Mode imersif"), tr("Hide system bars inside the app.", "Sembunyikan bilah sistem di aplikasi."), immersive, onImmersive)
+                }
             }
-        }
-        item {
-            val context = LocalContext.current
-            SectionCard(tr("Language", "Bahasa")) {
-                Choice(listOf("system" to tr("System", "Sistem"), "en" to "English", "id" to "Indonesia"), Lang.choice) {
-                    Lang.set(context, it)
+            item {
+                val context = LocalContext.current
+                SectionCard(tr("Language", "Bahasa")) {
+                    Choice(listOf("system" to tr("System", "Sistem"), "en" to "English", "id" to "Indonesia"), Lang.choice) {
+                        Lang.set(context, it)
+                    }
                 }
             }
         }

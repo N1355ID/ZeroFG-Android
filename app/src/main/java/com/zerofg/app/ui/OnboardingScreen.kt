@@ -8,6 +8,8 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -72,8 +74,12 @@ fun OnboardingScreen(onAccept: () -> Unit, onDecline: () -> Unit) {
                             Title(tr("Terms of Service", "Ketentuan Layanan"))
                             Body(tr(TERMS_EN, TERMS_ID), TextAlign.Start)
                             TextButton(onClick = { licenses = true }) { Text(tr("Read the full licenses", "Baca lisensi lengkap")) }
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Checkbox(agreed, { agreed = it })
+                            Row(
+                                Modifier.fillMaxWidth().toggleable(value = agreed, role = Role.Checkbox, onValueChange = { agreed = it })
+                                    .padding(vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Checkbox(agreed, null, Modifier.padding(end = 12.dp))
                                 Text(tr("I have read and accept the terms and licenses.", "Saya sudah membaca dan menyetujui ketentuan dan lisensi."))
                             }
                         }

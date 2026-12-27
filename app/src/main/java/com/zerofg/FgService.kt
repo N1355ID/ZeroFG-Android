@@ -85,12 +85,27 @@ class FgService : Service() {
                 if (pkg != packageName && !pkg.contains("systemui")) { gameVisible = pkg == config.game; refreshOutput() }
             }
         }
-        watchShade()
+        watchSystemBars()
     }
 
     private fun refreshOutput() { screenView?.alpha = if (gameVisible && !shadeOpen) 1f else 0f }
 
     /** Step aside while notifications or the control center are on screen. */
+    private fun watchSystemBars() {
+        watchStatusBar()
+        watchShade()
+        TouchService.instance?.checkWindows()
+    }
+
+    /** Cut the status bar strip out of the output while the bar is showing, so it stays visible. */
+    private fun watchStatusBar() {
+        if (!config.fullscreen || !Config.prefs(this).getBoolean("keep_status_bar", true)) return
+        TouchService.onStatusBar = { bottom ->
+            // The output window starts at the top of the screen, so screen and view pixels match.
+            screenView?.clipBounds = if (bottom > 0) android.graphics.Rect(0, bottom, 100_000, 100_000) else null
+        }
+    }
+
     private fun watchShade() {
         if (!Config.prefs(this).getBoolean("hide_on_shade", true)) return
         TouchService.onShade = { showing ->
@@ -107,7 +122,6 @@ class FgService : Service() {
                 hidden.clear()
             }
         }
-        TouchService.instance?.checkShade()
     }
 
     private fun startProjection(i: Intent, n: Notification) {
@@ -128,7 +142,7 @@ class FgService : Service() {
         Driver.apply(this)
         overlay(config.fullscreen)
         running = true
-        watchShade()
+        watchSystemBars()
     }
 
     private fun screen(): Pair<Int, Int> = if (Build.VERSION.SDK_INT >= 30)
@@ -289,7 +303,8 @@ class FgService : Service() {
         display?.release(); engine?.release(); projection?.stop()
         TouchService.onPackage = null
         TouchService.onShade = null
-        TouchService.instance?.checkShade() // forget the last state
+        TouchService.onStatusBar = null
+        TouchService.instance?.checkWindows() // forget the last state
         if (targetUid > 0) runCatching { Shizuku.unbindUserService(captureArgs(), connection, true) }
         panel?.dispose(); panel = null
         views.forEach { runCatching { owm?.removeView(it) } }; views.clear()

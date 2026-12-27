@@ -11,9 +11,11 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -34,17 +36,33 @@ private class Confirm(val title: String, val message: String, val action: String
 /** Full-screen list of per-app profiles. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProfilesPanel(config: Config, update: (Config) -> Unit, onSettings: () -> Unit, onClose: () -> Unit) {
+fun ProfilesPanel(config: Config, update: (Config) -> Unit, onClose: () -> Unit) {
     val context = LocalContext.current
     var profiles by remember { mutableStateOf(Profiles.list(context)) }
     var editing by remember { mutableStateOf(false) }
     var checked by remember { mutableStateOf(emptySet<String>()) }
     var confirm by remember { mutableStateOf<Confirm?>(null) }
+    var query by remember { mutableStateOf("") }
+    // The profile shown in the settings pop-up, and the game to restore when it closes.
+    var settingsFor by rememberSaveable { mutableStateOf<String?>(null) }
+    var previousGame by rememberSaveable { mutableStateOf("") }
+    val shown = profiles.filter { query.isBlank() || appName(context, it).contains(query.trim(), ignoreCase = true) }
 
     fun stopEditing() { editing = false; checked = emptySet() }
     fun select(pkg: String) {
         Profiles.apply(context, pkg)
         update(Config.load(context).copy(game = pkg))
+    }
+    // The settings edit the live values, so the profile is selected while the pop-up is open.
+    fun openSettings(pkg: String) {
+        previousGame = config.game
+        select(pkg)
+        settingsFor = pkg
+    }
+    fun closeSettings() {
+        settingsFor = null
+        if (previousGame == config.game) return
+        if (previousGame.isEmpty()) update(config.copy(game = "")) else select(previousGame)
     }
     fun delete(targets: Set<String>) {
         // Unselect first, otherwise the next save would create the profile again.
@@ -59,28 +77,52 @@ fun ProfilesPanel(config: Config, update: (Config) -> Unit, onSettings: () -> Un
         stopEditing()
     }
 
-    Dialog(onDismissRequest = { if (editing) stopEditing() else onClose() },
+    // Back leaves edit mode first, then clears the search, then closes the panel.
+    fun back() {
+        when {
+            editing -> stopEditing()
+            query.isNotEmpty() -> query = ""
+            else -> onClose()
+        }
+    }
+
+    Dialog(onDismissRequest = { back() },
         properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.safeDrawingPadding()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton({ if (editing) stopEditing() else onClose() }) {
+                    IconButton({ back() }) {
                         if (editing) Icon(Icons.Filled.Close, tr("Cancel", "Batal"))
                         else Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Back", "Kembali"))
                     }
                     Text(if (editing) "${checked.size} " + tr("selected", "dipilih") else tr("App profiles", "Profil aplikasi"),
                         Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.titleLarge)
-                    if (editing) TextButton({ checked = if (checked.size == profiles.size) emptySet() else profiles.toSet() }) {
-                        Text(if (checked.size == profiles.size) tr("Clear all", "Batal semua") else tr("Select all", "Pilih semua"))
+                    // With a search active, "select all" means all the matches.
+                    val allShown = shown.isNotEmpty() && checked.containsAll(shown)
+                    if (editing) TextButton({ checked = if (allShown) checked - shown.toSet() else checked + shown }) {
+                        Text(if (allShown) tr("Clear all", "Batal semua") else tr("Select all", "Pilih semua"))
                     } else if (profiles.isNotEmpty()) IconButton({ editing = true }) { Icon(Icons.Filled.Edit, tr("Edit", "Ubah")) }
                 }
+
+                if (profiles.isNotEmpty()) OutlinedTextField(
+                    query, { query = it },
+                    Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                    placeholder = { Text(tr("Search app", "Cari aplikasi")) },
+                    leadingIcon = { Icon(Icons.Filled.Search, null) },
+                    trailingIcon = {
+                        if (query.isNotEmpty()) IconButton({ query = "" }) { Icon(Icons.Filled.Close, tr("Clear", "Bersihkan")) }
+                    },
+                    singleLine = true
+                )
 
                 if (profiles.isEmpty()) Box(Modifier.weight(1f).fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
                     Text(tr("No profiles yet. Choose a game on Home to create one.",
                         "Belum ada profil. Pilih game di Beranda untuk membuatnya."))
+                } else if (shown.isEmpty()) Box(Modifier.weight(1f).fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+                    Text(tr("No matching app.", "Aplikasi tidak ditemukan."))
                 } else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(profiles, key = { it }) { pkg ->
+                    items(shown, key = { it }) { pkg ->
                         val name = remember(pkg) { appName(context, pkg) }
                         val active = pkg == config.game
                         fun toggle() { checked = if (pkg in checked) checked - pkg else checked + pkg }
@@ -95,13 +137,13 @@ fun ProfilesPanel(config: Config, update: (Config) -> Unit, onSettings: () -> Un
                                 if (editing) Checkbox(pkg in checked, { toggle() })
                                 AppIcon(pkg)
                                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                                    Text(name, style = MaterialTheme.typography.bodyLarge)
+                                    Text(name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                                     if (active) Text(tr("In use", "Dipakai"), style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.primary)
                                 }
                                 if (!editing) {
                                     if (active) Icon(Icons.Filled.CheckCircle, null, tint = MaterialTheme.colorScheme.primary)
-                                    IconButton({ select(pkg); onSettings() }) { Icon(Icons.Filled.Settings, tr("Settings", "Pengaturan")) }
+                                    IconButton({ openSettings(pkg) }) { Icon(Icons.Filled.Settings, tr("Settings", "Pengaturan")) }
                                     IconButton({
                                         confirm = Confirm(tr("Delete profile?", "Hapus profil?"),
                                             tr("The profile for $name will be deleted.", "Profil $name akan dihapus."),
@@ -113,8 +155,8 @@ fun ProfilesPanel(config: Config, update: (Config) -> Unit, onSettings: () -> Un
                     }
                 }
 
-                if (profiles.isNotEmpty()) Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (editing) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (editing && profiles.isNotEmpty()) Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilledTonalButton({
                             val targets = checked
                             confirm = Confirm(tr("Reset selected?", "Reset yang dipilih?"),
@@ -135,6 +177,23 @@ fun ProfilesPanel(config: Config, update: (Config) -> Unit, onSettings: () -> Un
                             tr("Delete all", "Hapus semua")) { delete(profiles.toSet()) }
                     }, Modifier.fillMaxWidth()) {
                         Text(tr("Delete all", "Hapus semua"), color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            }
+        }
+        settingsFor?.let { pkg ->
+            Dialog(onDismissRequest = { closeSettings() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+                Surface(Modifier.fillMaxWidth().fillMaxHeight(0.85f).padding(horizontal = 16.dp),
+                    shape = MaterialTheme.shapes.extraLarge, tonalElevation = 6.dp) {
+                    Column {
+                        Row(Modifier.padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            AppIcon(pkg)
+                            Text(remember(pkg) { appName(context, pkg) }, Modifier.weight(1f).padding(horizontal = 12.dp),
+                                style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                            IconButton({ closeSettings() }) { Icon(Icons.Filled.Close, tr("Close", "Tutup")) }
+                        }
+                        // Wait until the profile is loaded, so the controls start with its values.
+                        if (config.game == pkg) SettingsPage(config, update, profileOnly = true)
                     }
                 }
             }

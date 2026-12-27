@@ -39,13 +39,15 @@ import rikka.shizuku.Shizuku
 private fun toast(c: Context, s: String) = Toast.makeText(c, s, Toast.LENGTH_LONG).show()
 
 @Composable
-fun HomePage(config: Config, report: String, update: (Config) -> Unit, onSettings: () -> Unit) {
+fun HomePage(
+    config: Config, report: String, update: (Config) -> Unit,
+    showProfiles: Boolean, onShowProfiles: (Boolean) -> Unit
+) {
     val context = LocalContext.current
     val apps = Apps.list
     LaunchedEffect(Unit) { Apps.load(context) }
     var starting by remember { mutableStateOf(false) }
     var picking by remember { mutableStateOf(false) }
-    var showProfiles by remember { mutableStateOf(false) }
     val issue = captureIssue(config.method, config.fullscreen, Build.VERSION.SDK_INT)
 
     fun launchGame() {
@@ -160,20 +162,20 @@ fun HomePage(config: Config, report: String, update: (Config) -> Unit, onSetting
                 OutlinedButton(onClick = { picking = true }, modifier = Modifier.fillMaxWidth()) {
                     if (apps.any { it.second == config.game }) AppIcon(config.game) else Icon(Icons.Filled.SportsEsports, null)
                     Spacer(Modifier.width(8.dp))
-                    Text(apps.firstOrNull { it.second == config.game }?.first ?: tr("Choose game", "Pilih game"))
+                    Text(apps.firstOrNull { it.second == config.game }?.first ?: tr("Choose game", "Pilih game"), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 }
             }
         }
         item {
             SectionCard(tr("App profiles", "Profil aplikasi"), tr("Separate settings for each game.", "Pengaturan terpisah untuk tiap game.")) {
-                FilledTonalButton(onClick = { showProfiles = true }, modifier = Modifier.fillMaxWidth()) {
+                FilledTonalButton(onClick = { onShowProfiles(true) }, modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Filled.Tune, null); Spacer(Modifier.width(8.dp)); Text(tr("Open profiles", "Buka profil"))
                 }
             }
         }
     }
 
-    if (showProfiles) ProfilesPanel(config, update, { showProfiles = false; onSettings() }) { showProfiles = false }
+    if (showProfiles) ProfilesPanel(config, update) { onShowProfiles(false) }
 
     if (picking) {
         var query by remember { mutableStateOf("") }
@@ -188,7 +190,7 @@ fun HomePage(config: Config, report: String, update: (Config) -> Unit, onSetting
                     LazyColumn(Modifier.heightIn(max = 320.dp)) {
                         items(apps.filter { it.first.contains(query, ignoreCase = true) }) { (label, pkg) ->
                             ListItem(
-                                headlineContent = { Text(label) },
+                                headlineContent = { Text(label, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
                                 leadingContent = { AppIcon(pkg) },
                                 colors = ListItemDefaults.colors(containerColor = AlertDialogDefaults.containerColor),
                                 modifier = Modifier.clickable { com.zerofg.Profiles.apply(context, pkg); update(Config.load(context).copy(game = pkg)); picking = false }

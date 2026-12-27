@@ -10,45 +10,61 @@ import android.view.accessibility.AccessibilityWindowInfo
 
 /**
  * Owns the full overlay and watches window positions, so the overlay can step aside for
+ * the status bar,
  * notifications and the control center. Never reads the text or views inside a window.
  */
 class TouchService : AccessibilityService() {
     private val handler = Handler(Looper.getMainLooper())
     private var shadeOpen = false
-    private val recheck = Runnable { checkShade() }
+    private var barBottom = 0
+    private val recheck = Runnable { checkWindows() }
 
     override fun onServiceConnected() { instance = this }
     override fun onUnbind(intent: Intent?): Boolean { instance = null; handler.removeCallbacks(recheck); return false }
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)
             event.packageName?.let { onPackage?.invoke(it.toString()) }
-        checkShade()
+        checkWindows()
     }
     override fun onInterrupt() {}
 
-    /** A system window at the top that is taller than a status bar: shade, control center or heads-up. */
-    fun checkShade() {
+    /**
+     * Looks at system windows that start at the top of the screen. A short, full-width one is the
+     * status bar; a taller one is the shade, the control center or a heads-up notification.
+     */
+    fun checkWindows() {
         handler.removeCallbacks(recheck)
-        val listener = onShade ?: run { shadeOpen = false; return }
+        val shade = onShade
+        val bar = onStatusBar
+        if (shade == null) shadeOpen = false
+        if (bar == null) barBottom = 0
+        if (shade == null && bar == null) return
         val metrics = resources.displayMetrics
         val limit = (64 * metrics.density).toInt()
-        val open = runCatching {
-            windows.any {
-                if (it.type != AccessibilityWindowInfo.TYPE_SYSTEM) false else {
-                    val r = Rect()
-                    it.getBoundsInScreen(r)
-                    r.top <= limit / 2 && r.height() > limit && r.width() > metrics.widthPixels * 0.3f
-                }
+        var open = false
+        var bottom = 0
+        runCatching {
+            for (window in windows) {
+                if (window.type != AccessibilityWindowInfo.TYPE_SYSTEM) continue
+                val r = Rect()
+                window.getBoundsInScreen(r)
+                if (r.top > limit / 2) continue
+                if (r.height() > limit) {
+                    if (r.width() > metrics.widthPixels * 0.3f) open = true
+                } else if (r.width() > metrics.widthPixels * 0.9f) bottom = maxOf(bottom, r.bottom)
             }
-        }.getOrDefault(false)
-        if (open != shadeOpen) { shadeOpen = open; listener(open) }
-        // Look again while open, in case the closing event is missed.
-        if (open) handler.postDelayed(recheck, 500)
+        }
+        if (shade != null && open != shadeOpen) { shadeOpen = open; shade(open) }
+        if (bar != null && bottom != barBottom) { barBottom = bottom; bar(bottom) }
+        // Look again while something is showing, in case the closing event is missed.
+        if (open || bottom > 0) handler.postDelayed(recheck, 500)
     }
 
     companion object {
         @Volatile var instance: TouchService? = null
         @Volatile var onPackage: ((String) -> Unit)? = null
         @Volatile var onShade: ((Boolean) -> Unit)? = null
+        /** Bottom edge of the visible status bar in pixels, 0 while it is hidden. */
+        @Volatile var onStatusBar: ((Int) -> Unit)? = null
     }
 }
