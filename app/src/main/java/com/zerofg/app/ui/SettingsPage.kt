@@ -1,6 +1,20 @@
 package com.zerofg.app.ui
 
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -13,8 +27,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.compose.runtime.setValue
 import com.zerofg.Config
 import com.zerofg.FgService
@@ -29,6 +41,28 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import kotlin.math.roundToInt
 
+private enum class Category(val icon: ImageVector) {
+    FRAMEGEN(Icons.Filled.Bolt), QUALITY(Icons.Filled.Image), FPS(Icons.Filled.Speed),
+    OVERLAY(Icons.Filled.Layers), CAPTURE(Icons.Filled.Videocam), APP(Icons.Filled.Palette);
+
+    val title get() = when (this) {
+        FRAMEGEN -> tr("Framegen", "Framegen")
+        QUALITY -> tr("Image quality", "Kualitas gambar")
+        FPS -> tr("FPS and graph", "FPS dan grafik")
+        OVERLAY -> tr("Overlay panel", "Panel overlay")
+        CAPTURE -> tr("Capture and latency", "Capture dan latensi")
+        APP -> tr("App", "Aplikasi")
+    }
+    val summary get() = when (this) {
+        FRAMEGEN -> tr("Multiplier, frame insertion, adaptive", "Pengganda, sisipan frame, adaptif")
+        QUALITY -> tr("Preset, resolution, mode, FSR", "Preset, resolusi, mode, FSR")
+        FPS -> tr("Source FPS and FPS graph", "FPS sumber dan grafik FPS")
+        OVERLAY -> tr("Statistics, position, notifications", "Statistik, posisi, notifikasi")
+        CAPTURE -> tr("Shizuku capture and latency", "Capture Shizuku dan latensi")
+        APP -> tr("Theme and language", "Tema dan bahasa")
+    }
+}
+
 @Composable
 fun SettingsPage(
     config: Config, update: (Config) -> Unit,
@@ -39,6 +73,128 @@ fun SettingsPage(
     profileOnly: Boolean = false
 ) {
     val context = LocalContext.current
+    var opened by rememberSaveable { mutableStateOf<Category?>(null) }
+
+    // One category's settings. The profile pop-up lists several of these in a single page.
+    fun LazyListScope.settings(category: Category) {
+        when (category) {
+            Category.FRAMEGEN -> {
+                item {
+                    SectionCard(tr("Frame multiplier", "Pengganda frame"), tr("Auto follows the screen refresh rate. Higher multipliers are heavier on the GPU. Max generates as many frames as the GPU can; the screen still shows at most its refresh rate.",
+                        "Auto mengikuti refresh layar. Makin tinggi pengganda, makin berat untuk GPU. Max membuat frame sebanyak yang GPU sanggup; layar tetap hanya menampilkan sebatas refresh rate-nya.")) {
+                        MultiplierChoice(config.multiplier) { update(config.copy(multiplier = it)) }
+                    }
+                }
+                item {
+                    SectionCard(tr("Frame insertion", "Penyisipan frame")) {
+                        SwitchRow(tr("Force mid frames", "Paksa sisipan"), tr("Insert on every frame. Runs hotter.", "Sisipkan di setiap frame. Lebih panas."), config.force) {
+                            update(config.copy(force = it))
+                        }
+                    }
+                }
+                item { AdaptiveCard() }
+            }
+            Category.QUALITY -> {
+                item {
+                    SectionCard("Preset") {
+                        val presets = config.presets()
+                        Choice(listOf(0 to "Turbo", 1 to tr("Saver", "Hemat"), 2 to tr("Balanced", "Sedang"), 3 to tr("Sharp", "Tajam")), presets.indexOf(config)) {
+                            update(presets[it])
+                        }
+                    }
+                }
+                item {
+                    SectionCard(tr("Processing resolution", "Resolusi olah") + ": ${(config.scale * 100).roundToInt()}%",
+                        tr("Lower is lighter. Minimum 240 px.", "Makin rendah makin ringan. Minimal 240 px.")) {
+                        Slider(
+                            value = config.scale,
+                            onValueChange = { update(config.copy(scale = (it * 20).roundToInt() / 20f)) },
+                            valueRange = 0.25f..1f,
+                            steps = 14
+                        )
+                    }
+                }
+                item {
+                    SectionCard("Mode") {
+                        Choice(listOf(false to "Zero", true to "ReallyZero"), config.light) { update(config.copy(light = it)) }
+                        Text(if (config.light) tr("Light model. Suits most phones.", "Model ringan. Cocok untuk kebanyakan HP.")
+                            else tr("Heavy model. Better picture, 3-5x more GPU work.", "Model berat. Gambar lebih bagus, beban GPU 3-5x."),
+                            style = MaterialTheme.typography.bodySmall)
+                        SwitchRow(tr("Turbo motion", "Turbo gerak"), tr("Motion search at quarter resolution (ReallyZero). Faster, slightly more halo.",
+                            "Cari gerakan di seperempat resolusi (ReallyZero). Lebih cepat, halo sedikit lebih banyak."), config.turbo) {
+                            update(config.copy(turbo = it))
+                        }
+                        OutlinedButton({ update(config.copy(light = false, turbo = false)) }) { Text(tr("Anti-artifact (Zero mode)", "Anti artefak (mode Zero)")) }
+                    }
+                }
+                item {
+                    SectionCard(tr("FSR 1 upscaler", "Upscaler FSR 1"), tr("Sharper upscaling to full screen with AMD FSR 1 (EASU + RCAS). Uses more GPU.",
+                        "Upscale layar penuh lebih tajam dengan AMD FSR 1 (EASU + RCAS). Lebih berat untuk GPU.")) {
+                        SwitchRow(tr("Enabled", "Aktif"), tr("Scale with FSR 1.", "Upscale dengan FSR 1."), config.fsr) { update(config.copy(fsr = it)) }
+                    }
+                }
+                item { DynamicResCard() }
+            }
+            Category.FPS -> {
+                item {
+                    SectionCard(tr("Source FPS", "FPS sumber"), tr("Match your game's FPS. For 120 output pick 60 (2x). ∞ takes every captured frame.",
+                        "Samakan dengan FPS game. Output 120: pilih 60 (2x). ∞ mengambil semua frame yang tertangkap.")) {
+                        FpsSlider(config.fps) { update(config.copy(fps = it)) }
+                    }
+                }
+                item {
+                    SectionCard(tr("FPS graph", "Grafik FPS")) {
+                        PrefSwitch(tr("Show graph", "Tampilkan grafik"), tr("Real FPS, framegen FPS, and latency.", "FPS asli, FPS framegen, dan latensi."), "panel_graph", true)
+                        PrefSwitch(tr("Real + FG", "Asli + FG"), tr("Off: only generated frames on screen and graph.", "Mati: layar dan grafik hanya frame framegen."), "graph_real", true)
+                    }
+                }
+            }
+            Category.OVERLAY -> item {
+                SectionCard(tr("Overlay panel", "Panel overlay")) {
+                    SwitchRow(tr("Overlay statistics", "Statistik di overlay"), tr("FPS, processing time, and temperature.", "FPS, waktu proses, dan suhu."), config.showStats) {
+                        update(config.copy(showStats = it))
+                    }
+                    PrefSwitch(tr("Compact statistics", "Statistik ringkas"), tr("One line of info.", "Info satu baris."), "panel_compact", false)
+                    if (!profileOnly) {
+                        PrefSwitch(tr("Lock position", "Kunci posisi"), tr("Panel cannot be dragged.", "Panel tidak bisa digeser."), "panel_locked", false)
+                        PrefSwitch(tr("Show notifications", "Tampilkan notifikasi"), tr("Hide the overlay while notifications or the control center are open. Applies on next start.",
+                            "Sembunyikan overlay saat notifikasi atau control center terbuka. Berlaku saat Mulai berikutnya."), "hide_on_shade", true)
+                        PrefSwitch(tr("Keep status bar", "Bar atas tetap tampil"), tr("Fullscreen mode: do not cover the status bar while it is showing. Applies on next start.",
+                            "Mode layar penuh: bar atas tidak ditutupi saat sedang tampil. Berlaku saat Mulai berikutnya."), "keep_status_bar", true)
+                        OpacitySlider()
+                    }
+                }
+            }
+            Category.CAPTURE -> {
+                item {
+                    SectionCard(tr("Latency", "Latensi")) {
+                        PrefSwitch(tr("Low latency", "Latensi rendah"), tr("Show frames as soon as possible.", "Tampilkan frame secepatnya."), "low_latency", true)
+                        PrefSwitch(tr("Ultra latency", "Latensi ultra"), tr("2x at most, extra Shizuku capture. Uses more GPU.", "Maksimal 2x, capture Shizuku ekstra. GPU lebih berat."), "ultra_latency", false)
+                    }
+                }
+                item { CaptureThreadsCard() }
+            }
+            Category.APP -> {
+                item {
+                    SectionCard(tr("Theme", "Tema")) {
+                        // The stored value stays the same; only the label is translated.
+                        Choice(listOf("Sistem" to tr("System", "Sistem"), "Terang" to tr("Light", "Terang"), "Gelap" to tr("Dark", "Gelap")), themeMode, onThemeMode)
+                        SwitchRow(tr("Dynamic colors", "Warna dinamis"), tr("Follow the wallpaper (Android 12+).", "Ikuti wallpaper (Android 12+)."), dynamic, onDynamic)
+                        SwitchRow(tr("Immersive mode", "Mode imersif"), tr("Hide system bars inside the app.", "Sembunyikan bilah sistem di aplikasi."), immersive, onImmersive)
+                    }
+                }
+                item {
+                    val languageContext = LocalContext.current
+                    SectionCard(tr("Language", "Bahasa")) {
+                        Choice(listOf("system" to tr("System", "Sistem"), "en" to "English", "id" to "Indonesia"), Lang.choice) {
+                            Lang.set(languageContext, it)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     PageList {
         if (!profileOnly && config.game.isNotEmpty()) item {
             Text(tr("These settings are saved for ", "Pengaturan ini tersimpan untuk ") + remember(config.game) { appName(context, config.game) },
@@ -49,109 +205,47 @@ fun SettingsPage(
                 "Stop lalu Mulai lagi agar pengaturan performa berlaku (atau ubah lewat panel overlay)."),
                 color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
         }
-        item { Text(tr("Framegen", "Framegen"), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary) }
-        item {
-            SectionCard(tr("Frame multiplier", "Pengganda frame"), tr("Auto follows the screen refresh rate. Higher multipliers are heavier on the GPU. Max generates as many frames as the GPU can; the screen still shows at most its refresh rate.",
-                "Auto mengikuti refresh layar. Makin tinggi pengganda, makin berat untuk GPU. Max membuat frame sebanyak yang GPU sanggup; layar tetap hanya menampilkan sebatas refresh rate-nya.")) {
-                MultiplierChoice(config.multiplier) { update(config.copy(multiplier = it)) }
-            }
-        }
-        item {
-            SectionCard(tr("Source FPS", "FPS sumber"), tr("Match your game's FPS. For 120 output pick 60 (2x). For 144: 72 (2x) or 48 (3x).",
-                "Samakan dengan FPS game. Output 120: pilih 60 (2x). Output 144: 72 (2x) atau 48 (3x).")) {
-                FpsSlider(config.fps) { update(config.copy(fps = it)) }
-            }
-        }
-        item {
-            SectionCard(tr("Frame insertion", "Penyisipan frame")) {
-                SwitchRow(tr("Force mid frames", "Paksa sisipan"), tr("Insert on every frame. Runs hotter.", "Sisipkan di setiap frame. Lebih panas."), config.force) {
-                    update(config.copy(force = it))
-                }
-            }
-        }
-        item { AdaptiveCard() }
-        item { Text(tr("Image quality", "Kualitas gambar"), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary) }
-        item {
-            SectionCard("Preset") {
-                val presets = config.presets()
-                Choice(listOf(0 to "Turbo", 1 to tr("Saver", "Hemat"), 2 to tr("Balanced", "Sedang"), 3 to tr("Sharp", "Tajam")), presets.indexOf(config)) {
-                    update(presets[it])
-                }
-            }
-        }
-        item {
-            SectionCard(tr("Processing resolution", "Resolusi olah") + ": ${(config.scale * 100).roundToInt()}%",
-                tr("Lower is lighter. Minimum 240 px.", "Makin rendah makin ringan. Minimal 240 px.")) {
-                Slider(
-                    value = config.scale,
-                    onValueChange = { update(config.copy(scale = (it * 20).roundToInt() / 20f)) },
-                    valueRange = 0.25f..1f,
-                    steps = 14
+        if (profileOnly) Category.entries.filter { it != Category.APP }.forEach { category ->
+            item { Text(category.title, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary) }
+            settings(category)
+        } else items(Category.entries) { category ->
+            ElevatedCard({ opened = category }, Modifier.fillMaxWidth().pressBounce()) {
+                ListItem(
+                    headlineContent = { Text(category.title) },
+                    supportingContent = { Text(category.summary) },
+                    leadingContent = { Icon(category.icon, null, tint = MaterialTheme.colorScheme.primary) },
+                    trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent)
                 )
             }
         }
-        item {
-            SectionCard("Mode") {
-                Choice(listOf(false to "Zero", true to "ReallyZero"), config.light) { update(config.copy(light = it)) }
-                Text(if (config.light) tr("Light model. Suits most phones.", "Model ringan. Cocok untuk kebanyakan HP.")
-                    else tr("Heavy model. Better picture, 3-5x more GPU work.", "Model berat. Gambar lebih bagus, beban GPU 3-5x."),
-                    style = MaterialTheme.typography.bodySmall)
-                SwitchRow(tr("Turbo motion", "Turbo gerak"), tr("Motion search at quarter resolution (ReallyZero). Faster, slightly more halo.",
-                    "Cari gerakan di seperempat resolusi (ReallyZero). Lebih cepat, halo sedikit lebih banyak."), config.turbo) {
-                    update(config.copy(turbo = it))
-                }
-                OutlinedButton({ update(config.copy(light = false, turbo = false)) }) { Text(tr("Anti-artifact (Zero mode)", "Anti artefak (mode Zero)")) }
-            }
-        }
-        item {
-            SectionCard(tr("FSR 1 upscaler", "Upscaler FSR 1"), tr("Sharper upscaling to full screen with AMD FSR 1 (EASU + RCAS). Uses more GPU.",
-                "Upscale layar penuh lebih tajam dengan AMD FSR 1 (EASU + RCAS). Lebih berat untuk GPU.")) {
-                SwitchRow(tr("Enabled", "Aktif"), tr("Scale with FSR 1.", "Upscale dengan FSR 1."), config.fsr) { update(config.copy(fsr = it)) }
-            }
-        }
-        item { DynamicResCard() }
-        item { Text(tr("Latency and overlay", "Latensi dan overlay"), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary) }
-        item {
-            SectionCard(tr("Latency", "Latensi")) {
-                PrefSwitch(tr("Low latency", "Latensi rendah"), tr("Show frames as soon as possible.", "Tampilkan frame secepatnya."), "low_latency", true)
-                PrefSwitch(tr("Ultra latency", "Latensi ultra"), tr("2x at most, extra Shizuku capture. Uses more GPU.", "Maksimal 2x, capture Shizuku ekstra. GPU lebih berat."), "ultra_latency", false)
-            }
-        }
-        item {
-            SectionCard(tr("Overlay panel and graph", "Panel overlay dan grafik")) {
-                PrefSwitch(tr("FPS graph", "Grafik FPS"), tr("Real FPS, framegen FPS, and latency.", "FPS asli, FPS framegen, dan latensi."), "panel_graph", true)
-                PrefSwitch(tr("Separate graph", "Grafik terpisah"), tr("Graph in its own movable window.", "Grafik di jendela sendiri yang bisa digeser."), "graph_detached", false)
-                PrefSwitch(tr("Real + FG", "Asli + FG"), tr("Off: only generated frames on screen and graph.", "Mati: layar dan grafik hanya frame framegen."), "graph_real", true)
-                PrefSwitch(tr("Compact statistics", "Statistik ringkas"), tr("One line of info.", "Info satu baris."), "panel_compact", false)
-                if (!profileOnly) PrefSwitch(tr("Lock position", "Kunci posisi"), tr("Panel cannot be dragged.", "Panel tidak bisa digeser."), "panel_locked", false)
-                SwitchRow(tr("Overlay statistics", "Statistik di overlay"), tr("FPS, processing time, and temperature.", "FPS, waktu proses, dan suhu."), config.showStats) {
-                    update(config.copy(showStats = it))
-                }
-                if (!profileOnly) PrefSwitch(tr("Show notifications", "Tampilkan notifikasi"), tr("Hide the overlay while notifications or the control center are open. Applies on next start.",
-                    "Sembunyikan overlay saat notifikasi atau control center terbuka. Berlaku saat Mulai berikutnya."), "hide_on_shade", true)
-                if (!profileOnly) PrefSwitch(tr("Keep status bar", "Bar atas tetap tampil"), tr("Fullscreen mode: do not cover the status bar while it is showing. Applies on next start.",
-                    "Mode layar penuh: bar atas tidak ditutupi saat sedang tampil. Berlaku saat Mulai berikutnya."), "keep_status_bar", true)
-                if (!profileOnly) OpacitySlider()
-            }
-        }
-        if (!profileOnly) {
-            item { Text(tr("App", "Aplikasi"), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary) }
-            item {
-                SectionCard(tr("Theme", "Tema")) {
-                    // The stored value stays the same; only the label is translated.
-                    Choice(listOf("Sistem" to tr("System", "Sistem"), "Terang" to tr("Light", "Terang"), "Gelap" to tr("Dark", "Gelap")), themeMode, onThemeMode)
-                    SwitchRow(tr("Dynamic colors", "Warna dinamis"), tr("Follow the wallpaper (Android 12+).", "Ikuti wallpaper (Android 12+)."), dynamic, onDynamic)
-                    SwitchRow(tr("Immersive mode", "Mode imersif"), tr("Hide system bars inside the app.", "Sembunyikan bilah sistem di aplikasi."), immersive, onImmersive)
-                }
-            }
-            item {
-                val context = LocalContext.current
-                SectionCard(tr("Language", "Bahasa")) {
-                    Choice(listOf("system" to tr("System", "Sistem"), "en" to "English", "id" to "Indonesia"), Lang.choice) {
-                        Lang.set(context, it)
+    }
+
+    opened?.let { category ->
+        PanelDialog(onClose = { opened = null }) { close ->
+            Surface(Modifier.fillMaxSize()) {
+                Column(Modifier.safeDrawingPadding()) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        IconButton({ close() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Back", "Kembali")) }
+                        Text(category.title, Modifier.padding(start = 8.dp), style = MaterialTheme.typography.titleLarge)
                     }
+                    PageList { settings(category) }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun CaptureThreadsCard() {
+    val context = LocalContext.current
+    var threads by remember { mutableStateOf(Config.prefs(context).getInt("capture_threads", 2)) }
+    SectionCard(tr("Shizuku capture threads", "Thread capture Shizuku"), tr("More threads can capture more frames when each capture is slow, at the cost of GPU and battery. Applies on next start.",
+        "Lebih banyak thread bisa menangkap lebih banyak frame saat tiap capture lambat, tapi lebih boros GPU dan baterai. Berlaku saat Mulai berikutnya.")) {
+        Choice(listOf(2 to "2", 3 to "3", 4 to "4"), threads) {
+            threads = it
+            Config.prefs(context).edit().putInt("capture_threads", it).apply()
+            com.zerofg.Profiles.snapshot(context)
         }
     }
 }
@@ -163,12 +257,12 @@ fun LicenseDialog(onClose: () -> Unit) {
     val file = tr("licenses.txt", "licenses_id.txt")
     val text = remember(file) { context.assets.open(file).bufferedReader().use { it.readText() } }
     val scroll = rememberScrollState()
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    PanelDialog(onClose = onClose) { close ->
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.safeDrawingPadding().padding(start = 16.dp, top = 16.dp, bottom = 16.dp, end = 4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(tr("About & Licenses", "Tentang & Lisensi"), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                    TextButton(onClick = onClose) { Text(tr("Close", "Tutup")) }
+                    TextButton(onClick = close) { Text(tr("Close", "Tutup")) }
                 }
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                     val density = LocalDensity.current

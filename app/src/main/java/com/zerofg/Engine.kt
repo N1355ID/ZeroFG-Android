@@ -30,6 +30,8 @@ class Engine(
     private var light = light
     private var turbo = turbo
     @Volatile var force = false
+    /** Shizuku screenshot workers that take turns; read when polling starts. */
+    var captureThreads = 2
     @Volatile var multiplier = initialMultiplier
     // Re-read every second: the screen may switch to 120/144 Hz after the overlay appears.
     @Volatile private var hz = refresh()
@@ -49,7 +51,7 @@ class Engine(
     @Volatile private var released = false
     private var taken = 0L
     private var lastWork = 0f // smoothed average, not a single frame
-    var onFps: (Float, Float, Float) -> Unit = { _, _, _ -> } // (source, output, latency ms), once per second
+    var onFps: (Float, Float, Float, Float) -> Unit = { _, _, _, _ -> } // (source, output, generated, latency ms), once per second
     private var stamp = 0L; private var latency = 0f
     @Volatile private var latestStamp = 0L
     private fun presented() {
@@ -174,7 +176,7 @@ class Engine(
                     }
                 }
             }
-            repeat(2) { Thread(worker, "zfg-cap-$it").start() }
+            repeat(captureThreads.coerceIn(2, 4)) { Thread(worker, "zfg-cap-$it").start() }
             // Third worker only captures while Ultra is on.
             Thread({
                 while (!released) if (LowLatency.ultra) worker.run() else SystemClock.sleep(100)
@@ -229,7 +231,7 @@ class Engine(
                 "Sumber %.0f/%s | Output %.0f fps | Sisipan %.0f\nProses %.1f ms%s\n%dx%d | Layar %.0f Hz | Panas %d")
                 
                 .format(src / t, if (fpsLimit == NO_FPS_LIMIT) "∞" else sourceFps(fpsLimit, hz, factor(), force).toString(), shown / t, mids / t, work, grab, size.first, size.second, hz, thermal))
-            onFps(src / t, shown / t, latency)
+            onFps(src / t, shown / t, mids / t, latency)
             src = 0; shown = 0; mids = 0; since = now
             hz = refresh()
             phaseCost = 0f // measure again, so a temporary spike does not cap the multiplier for good

@@ -1,6 +1,12 @@
 package com.zerofg.app.ui
 
 import android.content.Context
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -20,8 +26,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.zerofg.Config
 import com.zerofg.Profiles
 import com.zerofg.tr
@@ -46,7 +50,7 @@ fun ProfilesPanel(config: Config, update: (Config) -> Unit, onClose: () -> Unit)
     // The profile shown in the settings pop-up, and the game to restore when it closes.
     var settingsFor by rememberSaveable { mutableStateOf<String?>(null) }
     var previousGame by rememberSaveable { mutableStateOf("") }
-    val shown = profiles.filter { query.isBlank() || appName(context, it).contains(query.trim(), ignoreCase = true) }
+    val shown = profiles.filter { query.isBlank() || appName(context, it).contains(query.trim(), ignoreCase = true) || it.contains(query.trim(), ignoreCase = true) }
 
     fun stopEditing() { editing = false; checked = emptySet() }
     fun select(pkg: String) {
@@ -78,20 +82,19 @@ fun ProfilesPanel(config: Config, update: (Config) -> Unit, onClose: () -> Unit)
     }
 
     // Back leaves edit mode first, then clears the search, then closes the panel.
-    fun back() {
+    fun back(close: () -> Unit) {
         when {
             editing -> stopEditing()
             query.isNotEmpty() -> query = ""
-            else -> onClose()
+            else -> close()
         }
     }
 
-    Dialog(onDismissRequest = { back() },
-        properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    PanelDialog(onClose = onClose, onBack = { back(it) }) { close ->
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.safeDrawingPadding()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton({ back() }) {
+                    IconButton({ back(close) }) {
                         if (editing) Icon(Icons.Filled.Close, tr("Cancel", "Batal"))
                         else Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Back", "Kembali"))
                     }
@@ -127,10 +130,10 @@ fun ProfilesPanel(config: Config, update: (Config) -> Unit, onClose: () -> Unit)
                         val active = pkg == config.game
                         fun toggle() { checked = if (pkg in checked) checked - pkg else checked + pkg }
                         Card(
-                            Modifier.fillMaxWidth().clickable { if (editing) toggle() else select(pkg) },
-                            colors = CardDefaults.cardColors(containerColor =
+                            Modifier.fillMaxWidth().pressBounce().clickable { if (editing) toggle() else select(pkg) },
+                            colors = CardDefaults.cardColors(containerColor = animateColorAsState(
                                 if (if (editing) pkg in checked else active) MaterialTheme.colorScheme.primaryContainer
-                                else MaterialTheme.colorScheme.surfaceVariant)
+                                else MaterialTheme.colorScheme.surfaceVariant, label = "selected").value)
                         ) {
                             Row(Modifier.padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically) {
@@ -138,11 +141,14 @@ fun ProfilesPanel(config: Config, update: (Config) -> Unit, onClose: () -> Unit)
                                 AppIcon(pkg)
                                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                                     Text(name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                    Text(pkg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                                     if (active) Text(tr("In use", "Dipakai"), style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.primary)
                                 }
                                 if (!editing) {
-                                    if (active) Icon(Icons.Filled.CheckCircle, null, tint = MaterialTheme.colorScheme.primary)
+                                    AnimatedVisibility(active, enter = scaleIn() + fadeIn(), exit = scaleOut() + fadeOut()) {
+                                        Icon(Icons.Filled.CheckCircle, null, tint = MaterialTheme.colorScheme.primary)
+                                    }
                                     IconButton({ openSettings(pkg) }) { Icon(Icons.Filled.Settings, tr("Settings", "Pengaturan")) }
                                     IconButton({
                                         confirm = Confirm(tr("Delete profile?", "Hapus profil?"),
@@ -182,15 +188,17 @@ fun ProfilesPanel(config: Config, update: (Config) -> Unit, onClose: () -> Unit)
             }
         }
         settingsFor?.let { pkg ->
-            Dialog(onDismissRequest = { closeSettings() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            PanelDialog(onClose = { closeSettings() }) { closePopup ->
                 Surface(Modifier.fillMaxWidth().fillMaxHeight(0.85f).padding(horizontal = 16.dp),
                     shape = MaterialTheme.shapes.extraLarge, tonalElevation = 6.dp) {
                     Column {
                         Row(Modifier.padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                             AppIcon(pkg)
-                            Text(remember(pkg) { appName(context, pkg) }, Modifier.weight(1f).padding(horizontal = 12.dp),
-                                style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                            IconButton({ closeSettings() }) { Icon(Icons.Filled.Close, tr("Close", "Tutup")) }
+                            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                                Text(remember(pkg) { appName(context, pkg) }, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                Text(pkg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                            }
+                            IconButton({ closePopup() }) { Icon(Icons.Filled.Close, tr("Close", "Tutup")) }
                         }
                         // Wait until the profile is loaded, so the controls start with its values.
                         if (config.game == pkg) SettingsPage(config, update, profileOnly = true)

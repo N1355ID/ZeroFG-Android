@@ -2,14 +2,33 @@ package com.zerofg
 
 import android.content.Context
 import android.view.View
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.ui.graphics.TransformOrigin
+import com.zerofg.app.ui.FilledTonalButton
+import com.zerofg.app.ui.IconButton
+import com.zerofg.app.ui.OutlinedButton
+import com.zerofg.app.ui.TextButton
+import com.zerofg.app.ui.pressBounce
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.*
 import androidx.compose.foundation.selection.toggleable
@@ -44,7 +63,7 @@ private class OverlayOwner : SavedStateRegistryOwner {
     fun stop() { registry.currentState = Lifecycle.State.DESTROYED }
 }
 
-/** Floating Material 3 panel. Tap the title to open/close, drag to move. */
+/** Mod-menu style overlay: a round logo button that opens the menu. Drag either to move. */
 class OverlayPanel(
     context: Context,
     initial: Config,
@@ -56,16 +75,15 @@ class OverlayPanel(
     onStop: () -> Unit
 ) {
     var stats by mutableStateOf(tr("Waiting for frames...", "Menunggu frame..."))
-    private val history = mutableStateListOf<Pair<Float, Float>>()
+    private val history = mutableStateListOf<FpsSample>()
     private var latency by mutableFloatStateOf(0f)
     private var graph by mutableStateOf(Config.prefs(context).getBoolean("panel_graph", true))
-    private var detached by mutableStateOf(Config.prefs(context).getBoolean("graph_detached", false))
     private var showReal by mutableStateOf(Config.prefs(context).getBoolean("graph_real", true).also { OutputMode.fgOnly = !it })
-    /** Separate graph window; it stays empty (zero size) while the graph is merged or off. */
+    /** The FPS graph has its own window; it stays empty while the graph is off. */
     val graphView = ComposeView(context)
-    fun addSample(real: Float, output: Float, ms: Float) {
+    fun addSample(real: Float, output: Float, generated: Float, ms: Float) {
         latency = ms
-        history.add(real to output)
+        history.add(FpsSample(real, generated, output))
         if (history.size > 60) history.removeAt(0)
     }
     private val owner = OverlayOwner().apply { start() }
@@ -77,7 +95,7 @@ class OverlayPanel(
         graphView.setViewTreeLifecycleOwner(owner)
         graphView.setViewTreeSavedStateRegistryOwner(owner)
         graphView.setContent {
-            if (graph && detached) ZeroFgTheme {
+            if (graph) ZeroFgTheme {
                 val prefs = Config.prefs(LocalContext.current)
                 FpsGraph(history, latency, showReal, Modifier.pointerInput(Unit) {
                     detectDragGestures { change, drag ->
@@ -88,8 +106,8 @@ class OverlayPanel(
             }
         }
         view.setContent {
-            LaunchedEffect(graph, detached) {
-                graphView.visibility = if (graph && detached) android.view.View.VISIBLE else android.view.View.GONE
+            LaunchedEffect(graph) {
+                graphView.visibility = if (graph) android.view.View.VISIBLE else android.view.View.GONE
             }
             val ctx = LocalContext.current
             val prefs = remember { Config.prefs(ctx) }
@@ -106,142 +124,143 @@ class OverlayPanel(
             var ultra by remember { mutableStateOf(prefs.getBoolean("ultra_latency", false).also { LowLatency.ultra = it }) }
             fun update(next: Config) { config = next; onConfig(next) }
 
+            val dragToMove = Modifier.pointerInput(Unit) {
+                detectDragGestures { change, drag ->
+                    change.consume()
+                    if (!lockedNow) onMove(drag.x.roundToInt(), drag.y.roundToInt(), view)
+                }
+            }
+
             ZeroFgTheme {
-                Surface(
-                    shape = MaterialTheme.shapes.large,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = opacity),
-                    contentColor = MaterialTheme.colorScheme.onSurface
-                ) {
-                    Column(Modifier.width(300.dp).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier
-                                .pointerInput(Unit) {
-                                    detectDragGestures { change, drag ->
-                                        change.consume()
-                                        if (!lockedNow) onMove(drag.x.roundToInt(), drag.y.roundToInt(), view)
-                                    }
-                                }
-                                .clickable { expanded = !expanded }
-                        ) {
-                            Icon(Icons.Filled.Bolt, tr("ZeroFG Android menu", "Menu ZeroFG Android"), tint = MaterialTheme.colorScheme.primary)
-                            Text(
-                                when {
-                                    !config.showStats -> "ZeroFG Android"
-                                    compact -> stats.lineSequence().first()
-                                    else -> stats
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                // Fixed line count, so changing numbers never resize the popup.
-                                minLines = if (!config.showStats || compact) 1 else 5,
-                                maxLines = if (!config.showStats || compact) 1 else 5,
-                                modifier = Modifier.width(245.dp)
-                            )
-                        }
-                        if (graph && !detached) FpsGraph(history, latency, showReal)
-                        AnimatedVisibility(expanded) {
-                            // Leave room for the title/statistics; the rest scrolls.
-                            val maxHeight = (LocalConfiguration.current.screenHeightDp - 120).coerceAtLeast(120)
+                AnimatedContent(
+                    expanded,
+                    transitionSpec = {
+                        val corner = TransformOrigin(0f, 0f)
+                        (fadeIn(tween(200)) + scaleIn(tween(200), initialScale = 0.6f, transformOrigin = corner) togetherWith
+                            fadeOut(tween(120)) + scaleOut(tween(120), targetScale = 0.6f, transformOrigin = corner)) using
+                            SizeTransform(clip = false)
+                    },
+                    label = "menu"
+                ) { isOpen ->
+                    if (!isOpen) LogoButton(Modifier.size(52.dp).alpha(opacity).pressBounce().then(dragToMove).clip(CircleShape).clickable { expanded = true })
+                    else Surface(
+                        shape = MaterialTheme.shapes.large,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = opacity),
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
+                    ) {
+                        Column(Modifier.width(300.dp).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            // Outside the scrolling area, so close is always reachable.
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().then(dragToMove)) {
+                                LogoButton(Modifier.size(32.dp).clip(CircleShape))
+                                Text("ZeroFG Android", Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                                IconButton({ expanded = false }) { Icon(Icons.Filled.Close, tr("Close menu", "Tutup menu")) }
+                            }
+                            // Leave room for the title bar and the Stop button; the rest scrolls.
+                            val maxHeight = (LocalConfiguration.current.screenHeightDp - 160).coerceAtLeast(100)
                             Column(
                                 Modifier.width(280.dp).heightIn(max = maxHeight.dp).verticalScroll(rememberScrollState()),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Choice(listOf(0 to "Frame", 1 to tr("Quality", "Kualitas"), 2 to tr("Latency", "Latensi"), 3 to "Panel"), tab) { tab = it }
-                                when (tab) {
-                                    0 -> {
-                                        PanelSwitch("Framegen", generate) { generate = it; onGenerate(it) }
-                                        PanelSwitch(tr("Show output", "Tampilkan hasil"), visible) { visible = it; onVisible(it) }
-                                        PanelLabel(tr("Frame multiplier", "Pengganda frame"))
-                                        MultiplierChoice(config.multiplier) {
-                                            update(config.copy(multiplier = it))
+                                    if (config.showStats) Text(
+                                        if (compact) stats.lineSequence().first() else stats,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        // Fixed line count, so changing numbers never resize the menu.
+                                        minLines = if (compact) 1 else 5,
+                                        maxLines = if (compact) 1 else 5
+                                    )
+                                    Choice(listOf(0 to "Frame", 1 to tr("Quality", "Kualitas"), 2 to tr("Latency", "Latensi"), 3 to "Panel"), tab) { tab = it }
+                                    when (tab) {
+                                        0 -> {
+                                            PanelSwitch("Framegen", generate) { generate = it; onGenerate(it) }
+                                            PanelSwitch(tr("Show output", "Tampilkan hasil"), visible) { visible = it; onVisible(it) }
+                                            PanelLabel(tr("Frame multiplier", "Pengganda frame"))
+                                            MultiplierChoice(config.multiplier) {
+                                                update(config.copy(multiplier = it))
+                                            }
+                                            PanelLabel(tr("Source FPS", "FPS sumber"))
+                                            FpsSlider(config.fps) { update(config.copy(fps = it)) }
+                                            PanelSwitch(tr("Force mid frames", "Paksa sisipan"), config.force) { update(config.copy(force = it)) }
+                                            PanelPref(tr("Adaptive framegen", "Framegen adaptif"), "adaptive")
+                                            PanelLabel(tr("Frames shown", "Frame yang ditampilkan"))
+                                            Choice(listOf(true to tr("Real + FG", "Asli + FG"), false to tr("FG only", "FG saja")), showReal) {
+                                                showReal = it; OutputMode.fgOnly = !it; prefs.edit().putBoolean("graph_real", it).apply(); Profiles.snapshot(context)
+                                            }
                                         }
-                                        PanelLabel(tr("Source FPS", "FPS sumber"))
-                                        FpsSlider(config.fps) { update(config.copy(fps = it)) }
-                                        PanelSwitch(tr("Force mid frames", "Paksa sisipan"), config.force) { update(config.copy(force = it)) }
-                                        PanelPref(tr("Adaptive framegen", "Framegen adaptif"), "adaptive")
-                                        PanelLabel(tr("Frames shown", "Frame yang ditampilkan"))
-                                        Choice(listOf(true to tr("Real + FG", "Asli + FG"), false to tr("FG only", "FG saja")), showReal) {
-                                            showReal = it; OutputMode.fgOnly = !it; prefs.edit().putBoolean("graph_real", it).apply(); Profiles.snapshot(context)
+                                        1 -> {
+                                            PanelPref(tr("Dynamic resolution", "Resolusi dinamis"), "dyn_res")
+                                            PanelLabel("Preset")
+                                            val presets = config.presets()
+                                            Choice(listOf(0 to "Turbo", 1 to tr("Saver", "Hemat"), 2 to tr("Mid", "Sedang"), 3 to tr("Sharp", "Tajam")),
+                                                presets.indexOf(config)) { update(presets[it]) }
+                                            // Applied on release, because the engine must be rebuilt.
+                                            var scale by remember(config.scale) { mutableFloatStateOf(config.scale) }
+                                            PanelLabel(tr("Processing resolution", "Resolusi olah") + ": ${(scale * 100).roundToInt()}%")
+                                            Slider(
+                                                value = scale,
+                                                onValueChange = { scale = (it * 20).roundToInt() / 20f },
+                                                onValueChangeFinished = { update(config.copy(scale = scale)) },
+                                                valueRange = 0.25f..1f, steps = 14
+                                            )
+                                            Choice(listOf(false to "Zero", true to "ReallyZero"), config.light) {
+                                                update(config.copy(light = it))
+                                            }
+                                            Text(if (config.light) tr("Light model", "Model ringan") else tr("Heavy model", "Model berat"),
+                                                style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+                                            PanelSwitch(tr("FSR 1 upscaling", "Upscaler FSR 1"), config.fsr) { update(config.copy(fsr = it)) }
+                                            PanelSwitch(tr("Turbo motion", "Turbo gerak"), config.turbo) { update(config.copy(turbo = it)) }
+                                            TextButton(onClick = { update(config.copy(light = false, turbo = false)) }) {
+                                                Text(tr("Anti-artifact (Zero mode)", "Anti artefak (mode Zero)"))
+                                            }
+                                        }
+                                        2 -> {
+                                            PanelSwitch(tr("Low latency", "Latensi rendah"), lowLatency) {
+                                                lowLatency = it; LowLatency.on = it; prefs.edit().putBoolean("low_latency", it).apply(); Profiles.snapshot(context)
+                                            }
+                                            PanelSwitch(tr("Ultra latency (2x, more GPU)", "Latensi ultra (2x, GPU lebih berat)"), ultra) {
+                                                ultra = it; LowLatency.ultra = it; prefs.edit().putBoolean("ultra_latency", it).apply(); Profiles.snapshot(context)
+                                            }
+                                        }
+                                        else -> {
+                                            PanelSwitch(tr("FPS graph", "Grafik FPS"), graph) {
+                                                graph = it; prefs.edit().putBoolean("panel_graph", it).apply(); Profiles.snapshot(context)
+                                            }
+                                            PanelSwitch(tr("Info text", "Teks informasi"), config.showStats) {
+                                                update(config.copy(showStats = it))
+                                            }
+                                            PanelSwitch(tr("Compact statistics", "Statistik ringkas"), compact) {
+                                                compact = it; prefs.edit().putBoolean("panel_compact", it).apply(); Profiles.snapshot(context)
+                                            }
+                                            PanelSwitch(tr("Lock position", "Kunci posisi"), locked) {
+                                                locked = it; prefs.edit().putBoolean("panel_locked", it).apply()
+                                            }
+                                            PanelLabel(tr("Panel opacity", "Kepekatan panel") + ": ${(opacity * 100).roundToInt()}%")
+                                            Slider(
+                                                value = opacity,
+                                                onValueChange = { opacity = it },
+                                                onValueChangeFinished = { prefs.edit().putFloat("panel_alpha", opacity).apply() },
+                                                valueRange = 0.4f..1f
+                                            )
+                                            PanelLabel(tr("Language", "Bahasa"))
+                                            Choice(listOf("system" to tr("System", "Sistem"), "en" to "English", "id" to "Indonesia"), Lang.choice) {
+                                                Lang.set(ctx, it)
+                                            }
+                                            OutlinedButton(onClick = { onResetPosition(view) }, modifier = Modifier.fillMaxWidth()) {
+                                                Text(tr("Reset position", "Reset posisi"))
+                                            }
                                         }
                                     }
-                                    1 -> {
-                                        PanelPref(tr("Dynamic resolution", "Resolusi dinamis"), "dyn_res")
-                                        PanelLabel("Preset")
-                                        val presets = config.presets()
-                                        Choice(listOf(0 to "Turbo", 1 to tr("Saver", "Hemat"), 2 to tr("Mid", "Sedang"), 3 to tr("Sharp", "Tajam")),
-                                            presets.indexOf(config)) { update(presets[it]) }
-                                        // Applied on release, because the engine must be rebuilt.
-                                        var scale by remember(config.scale) { mutableFloatStateOf(config.scale) }
-                                        PanelLabel(tr("Processing resolution", "Resolusi olah") + ": ${(scale * 100).roundToInt()}%")
-                                        Slider(
-                                            value = scale,
-                                            onValueChange = { scale = (it * 20).roundToInt() / 20f },
-                                            onValueChangeFinished = { update(config.copy(scale = scale)) },
-                                            valueRange = 0.25f..1f, steps = 14
-                                        )
-                                        Choice(listOf(false to "Zero", true to "ReallyZero"), config.light) {
-                                            update(config.copy(light = it))
-                                        }
-                                        Text(if (config.light) tr("Light model", "Model ringan") else tr("Heavy model", "Model berat"),
-                                            style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
-                                        PanelSwitch(tr("FSR 1 upscaling", "Upscaler FSR 1"), config.fsr) { update(config.copy(fsr = it)) }
-                                        PanelSwitch(tr("Turbo motion", "Turbo gerak"), config.turbo) { update(config.copy(turbo = it)) }
-                                        androidx.compose.material3.TextButton(onClick = { update(config.copy(light = false, turbo = false)) }) {
-                                            Text(tr("Anti-artifact (Zero mode)", "Anti artefak (mode Zero)"))
-                                        }
-                                    }
-                                    2 -> {
-                                        PanelSwitch(tr("Low latency", "Latensi rendah"), lowLatency) {
-                                            lowLatency = it; LowLatency.on = it; prefs.edit().putBoolean("low_latency", it).apply(); Profiles.snapshot(context)
-                                        }
-                                        PanelSwitch(tr("Ultra latency (2x, more GPU)", "Latensi ultra (2x, GPU lebih berat)"), ultra) {
-                                            ultra = it; LowLatency.ultra = it; prefs.edit().putBoolean("ultra_latency", it).apply(); Profiles.snapshot(context)
-                                        }
-                                    }
-                                    else -> {
-                                        PanelSwitch(tr("FPS graph", "Grafik FPS"), graph) {
-                                            graph = it; prefs.edit().putBoolean("panel_graph", it).apply(); Profiles.snapshot(context)
-                                        }
-                                        PanelSwitch(tr("Separate graph", "Grafik terpisah"), detached) {
-                                            detached = it; prefs.edit().putBoolean("graph_detached", it).apply(); Profiles.snapshot(context)
-                                        }
-                                        PanelSwitch(tr("Info text", "Teks informasi"), config.showStats) {
-                                            update(config.copy(showStats = it))
-                                        }
-                                        PanelSwitch(tr("Compact statistics", "Statistik ringkas"), compact) {
-                                            compact = it; prefs.edit().putBoolean("panel_compact", it).apply(); Profiles.snapshot(context)
-                                        }
-                                        PanelSwitch(tr("Lock position", "Kunci posisi"), locked) {
-                                            locked = it; prefs.edit().putBoolean("panel_locked", it).apply()
-                                        }
-                                        PanelLabel(tr("Panel opacity", "Kepekatan panel") + ": ${(opacity * 100).roundToInt()}%")
-                                        Slider(
-                                            value = opacity,
-                                            onValueChange = { opacity = it },
-                                            onValueChangeFinished = { prefs.edit().putFloat("panel_alpha", opacity).apply() },
-                                            valueRange = 0.4f..1f
-                                        )
-                                        PanelLabel(tr("Language", "Bahasa"))
-                                        Choice(listOf("system" to tr("System", "Sistem"), "en" to "English", "id" to "Indonesia"), Lang.choice) {
-                                            Lang.set(ctx, it)
-                                        }
-                                        OutlinedButton(onClick = { onResetPosition(view) }, modifier = Modifier.fillMaxWidth()) {
-                                            Text(tr("Reset position", "Reset posisi"))
-                                        }
-                                    }
-                                }
-                                TextButton(onClick = {
-                                    val info = "ZeroFG Android | ${android.os.Build.MODEL} | Android ${android.os.Build.VERSION.RELEASE}\n" +
-                                        "${config.method} ${config.multiplier}x (0=Auto, -1=Max) fps=${config.fps} scale=${config.scale} light=${config.light} turbo=${config.turbo} force=${config.force} framegen=$generate\n" + stats
-                                    ctx.getSystemService(android.content.ClipboardManager::class.java)
-                                        .setPrimaryClip(android.content.ClipData.newPlainText("ZeroFG Android", info))
-                                }, modifier = Modifier.fillMaxWidth()) { Text(tr("Copy performance info", "Salin info performa")) }
-                                FilledTonalButton(onClick = onStop, modifier = Modifier.fillMaxWidth()) {
-                                    Icon(Icons.Filled.Stop, null)
-                                    Spacer(Modifier.width(8.dp))
-                                    Text("Stop")
-                                }
+                                    TextButton(onClick = {
+                                        val info = "ZeroFG Android | ${android.os.Build.MODEL} | Android ${android.os.Build.VERSION.RELEASE}\n" +
+                                            "${config.method} ${config.multiplier}x (0=Auto, -1=Max) fps=${config.fps} scale=${config.scale} light=${config.light} turbo=${config.turbo} force=${config.force} framegen=$generate\n" + stats
+                                        ctx.getSystemService(android.content.ClipboardManager::class.java)
+                                            .setPrimaryClip(android.content.ClipData.newPlainText("ZeroFG Android", info))
+                                    }, modifier = Modifier.fillMaxWidth()) { Text(tr("Copy performance info", "Salin info performa")) }
+                            }
+                            FilledTonalButton(onClick = onStop, modifier = Modifier.fillMaxWidth()) {
+                                Icon(Icons.Filled.Stop, null)
+                                Spacer(Modifier.width(8.dp))
+                                Text("Stop")
                             }
                         }
                     }
@@ -253,13 +272,36 @@ class OverlayPanel(
     fun dispose() { view.disposeComposition(); owner.stop() }
 }
 
+/** The app's launcher icon cut to a circle. */
+@Composable
+private fun LogoButton(modifier: Modifier) {
+    val context = LocalContext.current
+    val logo = remember {
+        val size = 192
+        val icon = context.packageManager.getApplicationIcon(context.packageName)
+        val bitmap = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(bitmap)
+        if (icon is android.graphics.drawable.AdaptiveIconDrawable) {
+            // Adaptive layers are larger than the visible area: draw them past the edges.
+            val bleed = size / 4
+            listOfNotNull(icon.background, icon.foreground).forEach {
+                it.setBounds(-bleed, -bleed, size + bleed, size + bleed); it.draw(canvas)
+            }
+        } else {
+            icon.setBounds(0, 0, size, size); icon.draw(canvas)
+        }
+        bitmap.asImageBitmap()
+    }
+    Image(logo, tr("ZeroFG Android menu", "Menu ZeroFG Android"), modifier)
+}
+
 @Composable
 private fun PanelLabel(text: String) = Text(text, style = MaterialTheme.typography.labelMedium)
 
 @Composable
 private fun PanelSwitch(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(
-        Modifier.fillMaxWidth()
+        Modifier.fillMaxWidth().pressBounce()
             .toggleable(value = checked, role = androidx.compose.ui.semantics.Role.Switch, onValueChange = onChange)
             .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically

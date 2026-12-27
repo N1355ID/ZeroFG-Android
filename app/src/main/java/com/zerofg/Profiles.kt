@@ -8,7 +8,7 @@ object Profiles {
     private const val PREFIX = "profile2:"
     private val keys = listOf("fps", "scale", "light", "force", "show_stats", "multiplier", "turbo", "fsr",
         "low_latency", "ultra_latency", "graph_real", "panel_graph", "graph_detached", "panel_compact",
-        "dyn_res", "dyn_min", "dyn_max", "adaptive", "adaptive_target")
+        "dyn_res", "dyn_min", "dyn_max", "adaptive", "adaptive_target", "capture_threads")
 
     fun snapshot(c: Context) {
         val p = Config.prefs(c)
@@ -26,7 +26,7 @@ object Profiles {
         val edit = p.edit()
         keys.filter(json::has).forEach { key ->
             when (key) {
-                "fps", "multiplier", "adaptive_target" -> edit.putInt(key, json.getInt(key))
+                "fps", "multiplier", "adaptive_target", "capture_threads" -> edit.putInt(key, json.getInt(key))
                 "scale", "dyn_min", "dyn_max" -> edit.putFloat(key, json.getDouble(key).toFloat())
                 else -> edit.putBoolean(key, json.getBoolean(key))
             }
@@ -41,7 +41,7 @@ object Profiles {
             .put("multiplier", 2).put("turbo", true).put("fsr", false).put("low_latency", true)
             .put("ultra_latency", false).put("graph_real", true).put("panel_graph", true)
             .put("graph_detached", false).put("panel_compact", false).put("dyn_res", false)
-            .put("dyn_min", 0.3).put("dyn_max", 0.7).put("adaptive", false).put("adaptive_target", 0)
+            .put("dyn_min", 0.3).put("dyn_max", 0.7).put("adaptive", false).put("adaptive_target", 0).put("capture_threads", 2)
         Config.prefs(c).edit().putString(PREFIX + game, json.toString()).apply()
     }
 

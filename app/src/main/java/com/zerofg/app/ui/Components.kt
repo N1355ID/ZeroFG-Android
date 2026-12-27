@@ -51,6 +51,7 @@ fun <T> Choice(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Uni
             SegmentedButton(
                 selected = value == selected,
                 onClick = { onSelect(value) },
+                modifier = Modifier.pressBounce(),
                 // No check icon, so labels are not clipped in the narrow panel.
                 icon = {},
                 shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size)
@@ -63,7 +64,7 @@ fun <T> Choice(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Uni
 fun SwitchRow(title: String, description: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     // The whole row is the touch target, not only the switch.
     Row(
-        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small)
+        Modifier.fillMaxWidth().pressBounce().clip(MaterialTheme.shapes.small)
             .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
             .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically

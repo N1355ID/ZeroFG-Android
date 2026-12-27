@@ -200,12 +200,13 @@ class FgService : Service() {
                         display = projection?.createVirtualDisplay("ZeroFG", cw, ch, resources.displayMetrics.densityDpi,
                             DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, input, null, null)
                     } })
-                engine?.onFps = { real, out, ms ->
+                engine?.onFps = { real, out, made, ms ->
                     val load = engine?.load ?: 0f
-                    main.post { panel?.addSample(real, out, ms); tune(real, load) }
+                    main.post { panel?.addSample(real, out, made, ms); tune(real, load) }
                 }
                 engine?.force = config.force
                 engine?.multiplier = config.multiplier
+                engine?.captureThreads = Config.prefs(this@FgService).getInt("capture_threads", 2)
                 if (config.method == CaptureMethod.SHIZUKU) engine?.poll { w, h -> capture?.capture(targetUid, w, h) }
             }
             override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, w: Int, h: Int) {}
@@ -229,8 +230,9 @@ class FgService : Service() {
             onStop = { stopSelf() }
         )
         panel = overlayPanel
-        windows.addView(overlayPanel.view, pp); views += overlayPanel.view
+        // Graph first, so the menu opens above it.
         windows.addView(overlayPanel.graphView, gp); views += overlayPanel.graphView
+        windows.addView(overlayPanel.view, pp); views += overlayPanel.view
     }
 
     private fun rebuild() {

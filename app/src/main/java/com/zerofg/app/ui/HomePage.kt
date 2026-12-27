@@ -151,6 +151,11 @@ fun HomePage(
                 }
                 if (issue != null) Text(issue, color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodySmall)
+                // MediaProjection on Android 13 and older only works with the window output.
+                if (issue != null && config.method == CaptureMethod.PROJECTION)
+                    FilledTonalButton({ update(config.copy(fullscreen = false)) }, Modifier.fillMaxWidth()) {
+                        Text(tr("Use Window mode", "Pakai mode Jendela"))
+                    }
             }
         }
         item {
@@ -164,6 +169,7 @@ fun HomePage(
                     Spacer(Modifier.width(8.dp))
                     Text(apps.firstOrNull { it.second == config.game }?.first ?: tr("Choose game", "Pilih game"), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 }
+                if (config.game.isNotEmpty()) Text(config.game, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
         }
         item {
@@ -188,9 +194,10 @@ fun HomePage(
                     OutlinedTextField(query, { query = it }, label = { Text(tr("Search", "Cari")) }, singleLine = true,
                         modifier = Modifier.fillMaxWidth())
                     LazyColumn(Modifier.heightIn(max = 320.dp)) {
-                        items(apps.filter { it.first.contains(query, ignoreCase = true) }) { (label, pkg) ->
+                        items(apps.filter { it.first.contains(query, ignoreCase = true) || it.second.contains(query, ignoreCase = true) }) { (label, pkg) ->
                             ListItem(
                                 headlineContent = { Text(label, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
+                                supportingContent = { Text(pkg, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
                                 leadingContent = { AppIcon(pkg) },
                                 colors = ListItemDefaults.colors(containerColor = AlertDialogDefaults.containerColor),
                                 modifier = Modifier.clickable { com.zerofg.Profiles.apply(context, pkg); update(Config.load(context).copy(game = pkg)); picking = false }
