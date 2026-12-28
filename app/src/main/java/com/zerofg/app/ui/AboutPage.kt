@@ -12,7 +12,7 @@ private val requirementsEn = """
 • "Display over other apps" permission
 • Shizuku capture: Android 12-13 with the Shizuku app running and allowed
 • MediaProjection window mode: Android 10+
-• MediaProjection fullscreen: Android 14+ and the accessibility overlay
+• MediaProjection fullscreen: Android 14+ (12-13 experimental) and the accessibility overlay
 • Recommended: stable game FPS, free GPU headroom, high refresh rate screen
 """.trimIndent()
 
@@ -22,7 +22,7 @@ private val requirementsId = """
 • Izin "Tampil di atas aplikasi lain"
 • Capture Shizuku: Android 12-13 dengan aplikasi Shizuku aktif dan diizinkan
 • MediaProjection mode jendela: Android 10+
-• MediaProjection layar penuh: Android 14+ dan overlay aksesibilitas
+• MediaProjection layar penuh: Android 14+ (12-13 eksperimental) dan overlay aksesibilitas
 • Disarankan: FPS game stabil, GPU masih longgar, layar refresh rate tinggi
 """.trimIndent()
 

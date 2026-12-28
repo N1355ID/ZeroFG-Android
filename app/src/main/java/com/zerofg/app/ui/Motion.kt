@@ -5,6 +5,9 @@ import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -21,6 +24,8 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material3.Button as M3Button
@@ -73,6 +78,8 @@ fun IconButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Bool
 fun PanelDialog(
     onClose: () -> Unit,
     onBack: (close: () -> Unit) -> Unit = { it() },
+    /** Slide in from the right like a sub-page, and leave to the right. */
+    sideways: Boolean = false,
     content: @Composable (close: () -> Unit) -> Unit
 ) {
     val shown = remember { MutableTransitionState(false).apply { targetState = true } }
@@ -81,10 +88,14 @@ fun PanelDialog(
         if (!shown.currentState && !shown.targetState) onClose()
     }
     Dialog(onDismissRequest = { onBack(close) }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        // Turn off the system's own dialog animation so it does not mix with the slide.
+        if (sideways) (LocalView.current.parent as? DialogWindowProvider)?.window?.setWindowAnimations(0)
         AnimatedVisibility(
             shown,
-            enter = fadeIn() + scaleIn(initialScale = 0.94f) + slideInVertically { it / 8 },
-            exit = fadeOut() + scaleOut(targetScale = 0.94f) + slideOutVertically { it / 8 }
+            enter = if (sideways) slideInHorizontally(tween(280)) { it }
+                else fadeIn() + scaleIn(initialScale = 0.94f) + slideInVertically { it / 8 },
+            exit = if (sideways) slideOutHorizontally(tween(240)) { it }
+                else fadeOut() + scaleOut(targetScale = 0.94f) + slideOutVertically { it / 8 }
         ) { content(close) }
     }
 }

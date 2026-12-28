@@ -45,6 +45,7 @@ class FgService : Service() {
     private lateinit var config: Config
     @Volatile private var capture: ICapture? = null
     private var targetUid = 0
+    private var skipCapture = false
     private var sourceSize: Pair<Int, Int>? = null
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) { capture = ICapture.Stub.asInterface(binder) }
@@ -76,16 +77,19 @@ class FgService : Service() {
         Shizuku.bindUserService(captureArgs(), connection)
         overlay(config.fullscreen)
         running = true
-        // Without Accessibility the foreground app is unknown, so output is always shown.
-        if (TouchService.instance != null) {
-            gameVisible = false
-            refreshOutput()
-            TouchService.onPackage = { pkg ->
-                // System UI (also vendor control centers) is not an app switch.
-                if (pkg != packageName && !pkg.contains("systemui")) { gameVisible = pkg == config.game; refreshOutput() }
-            }
-        }
+        watchGame()
         watchSystemBars()
+    }
+
+    /** Show output only over the game. Without Accessibility the foreground app is unknown. */
+    private fun watchGame() {
+        if (TouchService.instance == null) return
+        gameVisible = false
+        refreshOutput()
+        TouchService.onPackage = { pkg ->
+            // System UI (also vendor control centers) is not an app switch.
+            if (pkg != packageName && !pkg.contains("systemui")) { gameVisible = pkg == config.game; refreshOutput() }
+        }
     }
 
     private fun refreshOutput() { screenView?.alpha = if (gameVisible && !shadeOpen) 1f else 0f }
@@ -140,8 +144,11 @@ class FgService : Service() {
             override fun onCapturedContentResize(width: Int, height: Int) { resize(width, height) }
         }, main)
         Driver.apply(this)
+        skipCapture = SkipCapture.enabled(this)
         overlay(config.fullscreen)
         running = true
+        // Android 14+ reports visibility itself; 12-13 fullscreen needs the foreground app.
+        if (skipCapture && config.fullscreen && config.game.isNotEmpty()) watchGame()
         watchSystemBars()
     }
 
@@ -165,8 +172,9 @@ class FgService : Service() {
         owm = windows
         var flags = WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
         // Window: FLAG_SECURE makes it black in captures, preventing a loop.
+        // The experimental skip-screenshot mark replaces it and leaves no black box.
         flags = flags or if (full) WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS else WindowManager.LayoutParams.FLAG_SECURE
+            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS else if (skipCapture) 0 else WindowManager.LayoutParams.FLAG_SECURE
         val lp = if (full) params(-1, -1, flags, type) else params((sw * 0.4f).toInt(), (sh * 0.4f).toInt(), flags, type)
         if (!full) lp.y = sh / 4
         if (Build.VERSION.SDK_INT >= 28) lp.layoutInDisplayCutoutMode =
@@ -186,6 +194,13 @@ class FgService : Service() {
         output.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
             override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) {
                 if (engine != null) return
+                // Before the first captured frame: without the mark the output would record itself.
+                if (skipCapture && !SkipCapture.apply(output)) {
+                    android.widget.Toast.makeText(this@FgService, tr("This phone does not support the experimental capture. Turn it off in Settings.",
+                        "HP ini tidak mendukung capture eksperimental. Matikan di Pengaturan."), android.widget.Toast.LENGTH_LONG).show()
+                    main.post { stopSelf() }
+                    return
+                }
                 val (cw, ch) = workSize(sw, sh, config.scale)
                 Upscaler.fsr = config.fsr
                 (sourceSize ?: screen()).let { Upscaler.width = it.first; Upscaler.height = it.second }
@@ -213,6 +228,7 @@ class FgService : Service() {
             override fun onSurfaceTextureUpdated(st: SurfaceTexture) {}
             override fun onSurfaceTextureDestroyed(st: SurfaceTexture) = false // the Engine owns the Surface
         }
+        if (skipCapture) SkipCapture.keep(output)
         windows.addView(output, lp); views += output; screenView = output
 
         val pp = params(-2, -2, 0, type).apply { y = 80 }
@@ -230,6 +246,7 @@ class FgService : Service() {
             onStop = { stopSelf() }
         )
         panel = overlayPanel
+        if (skipCapture) { SkipCapture.keep(overlayPanel.graphView); SkipCapture.keep(overlayPanel.view) }
         // Graph first, so the menu opens above it.
         windows.addView(overlayPanel.graphView, gp); views += overlayPanel.graphView
         windows.addView(overlayPanel.view, pp); views += overlayPanel.view

@@ -173,6 +173,7 @@ fun SettingsPage(
                     }
                 }
                 item { CaptureThreadsCard() }
+                if (!profileOnly) item { ExperimentalCard() }
             }
             Category.APP -> {
                 item {
@@ -222,7 +223,7 @@ fun SettingsPage(
     }
 
     opened?.let { category ->
-        PanelDialog(onClose = { opened = null }) { close ->
+        PanelDialog(onClose = { opened = null }, sideways = true) { close ->
             Surface(Modifier.fillMaxSize()) {
                 Column(Modifier.safeDrawingPadding()) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -247,6 +248,17 @@ private fun CaptureThreadsCard() {
             Config.prefs(context).edit().putInt("capture_threads", it).apply()
             com.zerofg.Profiles.snapshot(context)
         }
+    }
+}
+
+@Composable
+private fun ExperimentalCard() {
+    val context = LocalContext.current
+    SectionCard(tr("Experimental", "Eksperimental"), tr("Android 12-13 only. Hides the overlay from MediaProjection, so fullscreen works and window mode has no black box. Uses hidden Android APIs and may fail on some ROMs. If the picture freezes, press Stop and turn this off. Screenshots will not show the overlay either. Applies on next start.",
+        "Khusus Android 12-13. Menyembunyikan overlay dari MediaProjection, jadi layar penuh bisa dipakai dan mode jendela tanpa kotak hitam. Memakai API tersembunyi Android dan bisa gagal di sebagian ROM. Kalau gambar macet, tekan Stop lalu matikan ini. Screenshot juga tidak akan menampilkan overlay. Berlaku saat Mulai berikutnya.")) {
+        if (com.zerofg.SkipCapture.available()) PrefSwitch(tr("Hide overlay from capture", "Sembunyikan overlay dari capture"),
+            tr("For MediaProjection.", "Untuk MediaProjection."), com.zerofg.SkipCapture.KEY, false)
+        else Text(tr("Not available on this Android version.", "Tidak tersedia di versi Android ini."), style = MaterialTheme.typography.bodySmall)
     }
 }
 

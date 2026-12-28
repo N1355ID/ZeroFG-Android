@@ -48,7 +48,7 @@ fun HomePage(
     LaunchedEffect(Unit) { Apps.load(context) }
     var starting by remember { mutableStateOf(false) }
     var picking by remember { mutableStateOf(false) }
-    val issue = captureIssue(config.method, config.fullscreen, Build.VERSION.SDK_INT)
+    val issue = captureIssue(config.method, config.fullscreen, Build.VERSION.SDK_INT, com.zerofg.SkipCapture.enabled(context))
 
     fun launchGame() {
         if (config.game.isNotEmpty())

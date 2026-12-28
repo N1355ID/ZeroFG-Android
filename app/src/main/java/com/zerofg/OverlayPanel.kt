@@ -4,7 +4,11 @@ import android.content.Context
 import android.view.View
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -131,6 +135,25 @@ class OverlayPanel(
                 }
             }
 
+            // The closed bubble fades after a few seconds without a touch, so it does not block the view.
+            var touching by remember { mutableStateOf(false) }
+            var idle by remember { mutableStateOf(false) }
+            LaunchedEffect(touching, expanded) {
+                idle = false
+                if (!touching && !expanded) { kotlinx.coroutines.delay(3000); idle = true }
+            }
+            val bubbleAlpha by animateFloatAsState(if (idle) opacity * 0.35f else 1f,
+                tween(if (idle) 600 else 100), label = "bubble")
+            val watchTouch = Modifier.pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    touching = true
+                    // Stay solid until every finger is lifted, also while dragging.
+                    do { val event = awaitPointerEvent(PointerEventPass.Initial) } while (event.changes.any { it.pressed })
+                    touching = false
+                }
+            }
+
             ZeroFgTheme {
                 AnimatedContent(
                     expanded,
@@ -142,7 +165,7 @@ class OverlayPanel(
                     },
                     label = "menu"
                 ) { isOpen ->
-                    if (!isOpen) LogoButton(Modifier.size(52.dp).alpha(opacity).pressBounce().then(dragToMove).clip(CircleShape).clickable { expanded = true })
+                    if (!isOpen) LogoButton(Modifier.size(52.dp).alpha(bubbleAlpha).then(watchTouch).pressBounce().then(dragToMove).clip(CircleShape).clickable { expanded = true })
                     else Surface(
                         shape = MaterialTheme.shapes.large,
                         color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = opacity),

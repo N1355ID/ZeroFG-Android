@@ -3,11 +3,11 @@ package com.zerofg
 enum class CaptureMethod { SHIZUKU, PROJECTION }
 
 /** null = supported, otherwise the reason shown to the user. */
-fun captureIssue(method: CaptureMethod, fullscreen: Boolean, sdk: Int): String? = when {
+fun captureIssue(method: CaptureMethod, fullscreen: Boolean, sdk: Int, skipCapture: Boolean = false): String? = when {
     method == CaptureMethod.SHIZUKU && sdk !in 31..33 -> tr("Shizuku capture only works on Android 12-13.", "Shizuku Capture hanya untuk Android 12-13.")
-    method == CaptureMethod.PROJECTION && fullscreen && sdk < 34 ->
-        tr("Fullscreen MediaProjection needs Android 14+ because the overlay gets recorded too. Choose Window, or use Shizuku.",
-            "MediaProjection layar penuh butuh Android 14+ karena overlay ikut terekam. Pilih Jendela, atau pakai Shizuku.")
+    method == CaptureMethod.PROJECTION && fullscreen && sdk < 34 && !(skipCapture && sdk >= 31) ->
+        tr("Fullscreen MediaProjection needs Android 14+ because the overlay gets recorded too. Choose Window, use Shizuku, or try the experimental option in Settings.",
+            "MediaProjection layar penuh butuh Android 14+ karena overlay ikut terekam. Pilih Jendela, pakai Shizuku, atau coba opsi eksperimental di Pengaturan.")
     else -> null
 }
 /** Normal: interpolate only if the screen has a free slot. Force: every frame. Heat >= SEVERE (3) always stops. */

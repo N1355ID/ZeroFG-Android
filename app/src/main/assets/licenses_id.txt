@@ -11,6 +11,7 @@ libadrenotools — https://github.com/bylaws/libadrenotools
 Copyright (c) 2021, Billy Laws. BSD 2-Clause (termasuk liblinkernsbypass).
 
 Shizuku API (MIT) dan AndroidX / Jetpack Compose (Apache-2.0).
+AndroidHiddenApiBypass by LSPosed (Apache-2.0).
 
 Huruf logo: Plus Jakarta Sans (SIL Open Font License 1.1).
 Ikon kepala Android: Material Icons "android" (Google), Apache-2.0.

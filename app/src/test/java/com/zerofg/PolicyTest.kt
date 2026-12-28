@@ -18,6 +18,8 @@ class PolicyTest {
         assertNotNull(captureIssue(CaptureMethod.PROJECTION, true, 31))
         assertNull(captureIssue(CaptureMethod.PROJECTION, false, 31))
         assertNull(captureIssue(CaptureMethod.PROJECTION, true, 34))
+        assertNull(captureIssue(CaptureMethod.PROJECTION, true, 31, skipCapture = true))
+        assertNotNull(captureIssue(CaptureMethod.PROJECTION, true, 30, skipCapture = true))
     }
     @Test fun size() {
         assertEquals(252 to 560, workSize(720, 1600, 0.35f))
